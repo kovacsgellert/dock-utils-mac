@@ -4,7 +4,7 @@
 
 Small utilities for the macOS Dock:
 
-- **Dock shortcuts:** hold **Option** to overlay numbered glass badges on your Dock icons, then press a number to switch to that app — a minimal, keyboard-first app switcher.
+- **Dock shortcuts:** hold **Control+Option** to overlay numbered glass badges on your Dock icons, then press a number to switch to that app — a minimal, keyboard-first app switcher.
 - **Dock clones:** optionally, a clone of the Dock on every other display, with zoomed and tiled windows kept clear of it.
 
 Formerly DockShortcuts (`dock-shortcuts-mac`).
@@ -13,9 +13,9 @@ Formerly DockShortcuts (`dock-shortcuts-mac`).
 
 ## How it works
 
-1. Hold **Option** — frosted number badges appear beside each running app's Dock icon (100 ms delay, so quick `Option+letter` combos stay clean).
+1. Hold **Control+Option** — frosted number badges appear beside each running app's Dock icon (100 ms delay, so quick `Control+Option+letter` combos stay clean).
 2. Press **1–9**, **0** (0 = 10th app) — the matching app activates, or hides if it's already frontmost. If the app has multiple windows open, repeat presses cycle through its windows instead of hiding.
-3. Release **Option** — badges disappear.
+3. Release **Control+Option** — badges disappear.
 
 Badge placement follows the Dock automatically (left / right / bottom) based on icon geometry.
 
@@ -29,7 +29,7 @@ Optional, off by default: **Settings → Dock Clones → Show Dock clones on oth
 - Right-click (or Control-click) an item for Hide/Show, Show in Finder and Quit. Drop files on an app to open them with it, or on the Trash to move them there.
 - Light or dark like the real Dock: the clones follow the system appearance, not DockUtils' own Appearance setting.
 - Follows Dock changes, display connect/disconnect and rearrangement, and the real Dock moving between displays.
-- The number badges (hold Option, or always visible) show on the clones too, so Option+number works from whichever display you're looking at.
+- The number badges (hold Control+Option, or always visible) show on the clones too, so Control+Option+number works from whichever display you're looking at.
 - **Keep windows clear of the clones** (on by default): zoomed, filled and tiled windows stop at a clone's edge, as they do at the real Dock.
 
 How windows are kept clear: the real Dock reserves space by shrinking `NSScreen.visibleFrame`, and there's no public API to reserve more. SkyLight's private `SLSSetDockRectWithReason` does shrink another display's `visibleFrame`, but it's a single global rect shared with the real Dock, so it can't serve more than one clone. Instead, DockUtils watches other apps' windows through Accessibility (`kAXWindowResizedNotification`, `kAXWindowMovedNotification`) and, once a resize or move settles, shrinks a window whose edge is at (or within a 16 pt tiling margin of) the screen edge under a clone. Window managers often only move a window into a same-sized tile, so moves count too, but mouse drags don't, so you can still drag windows over a clone. The catch: the window first animates under the clone, then snaps back about 0.15 s later.
@@ -42,7 +42,7 @@ Under the hood: Dock icon positions come from the Accessibility API (`AXDockItem
 
 - macOS 14+, Apple Silicon or Intel
 - Swift toolchain (`xcode-select --install` is enough; full Xcode not required)
-- **Accessibility permission**: the app needs it to read Dock icon positions and listen for the Option key, and for Dock clones to press Dock items and resize other apps' windows. Grant it in `System Settings → Privacy & Security → Accessibility` for your terminal (or the built binary) on first run.
+- **Accessibility permission**: the app needs it to read Dock icon positions and listen for the Control+Option shortcut, and for Dock clones to press Dock items and resize other apps' windows. Grant it in `System Settings → Privacy & Security → Accessibility` for your terminal (or the built binary) on first run.
 
 ## Build
 
@@ -110,13 +110,13 @@ List running Dock apps and their badge numbers:
 swift run dock-utils --list
 ```
 
-Activate an app by number (same as pressing it while holding Option):
+Activate an app by number (same as pressing it while holding Control+Option):
 
 ```sh
 swift run dock-utils --activate 2
 ```
 
-Run the daemon (hold Option to badge, press a number to switch, `Ctrl+C` to quit):
+Run the daemon (hold Control+Option to badge, press a number to switch, `Ctrl+C` to quit):
 
 ```sh
 swift run dock-utils --daemon

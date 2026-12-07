@@ -1,8 +1,9 @@
 import Cocoa
 import ApplicationServices
 
-/// Global Option-hold detection + number-key interception via CGEventTap.
-/// "Held" means Option alone; adding Cmd/Ctrl/Shift counts as a release.
+/// Global Control+Option-hold detection + number-key interception via CGEventTap.
+/// "Held" means Control+Option alone; adding Cmd/Shift counts as a release.
+/// (The `option` names below predate the Control requirement.)
 /// Requires Accessibility permission. The tap runs on the main run loop.
 @MainActor
 final class HotkeyManager {
@@ -10,8 +11,8 @@ final class HotkeyManager {
   var onOptionUp: (() -> Void)?
   var onNumber: ((Int) -> Void)? // 0-9 as pressed (0 = 10th)
   /// Whether a number has an app to switch to. Others reach the frontmost
-  /// app, so Option+digit still types `[`, `|`, `{` etc. on layouts that
-  /// put them there. Called from the tap, on the main thread.
+  /// app, so its own Control+Option+digit shortcuts keep working.
+  /// Called from the tap, on the main thread.
   var handlesNumber: ((Int) -> Bool)?
 
   private var tap: CFMachPort?
@@ -26,11 +27,11 @@ final class HotkeyManager {
     18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9, 29: 0
   ]
 
-  /// Option with no Cmd/Ctrl/Shift, so combos like Option+Cmd+Ctrl+4 reach
-  /// other apps. Fn is ignored: some keyboards set it spuriously.
+  /// Control+Option with no Cmd/Shift, so combos like Control+Option+Cmd+4
+  /// reach other apps. Fn is ignored: some keyboards set it spuriously.
   private static func isOptionOnly(_ flags: CGEventFlags) -> Bool {
-    flags.contains(.maskAlternate) &&
-      flags.intersection([.maskCommand, .maskControl, .maskShift]).isEmpty
+    flags.isSuperset(of: [.maskAlternate, .maskControl]) &&
+      flags.intersection([.maskCommand, .maskShift]).isEmpty
   }
 
   func start() -> Bool {
@@ -72,7 +73,7 @@ final class HotkeyManager {
       guard optionHeld, Self.isOptionOnly(event.flags) else { return pass }
       let code = event.getIntegerValueField(.keyboardEventKeycode)
       guard let number = Self.numberKeycodes[code], handlesNumber?(number) ?? true else { return pass }
-      // Swallow the press so Option+2 doesn't type ™ etc.; swallow
+      // Swallow the press so the digit doesn't reach the frontmost app; swallow
       // auto-repeat too, without acting on it, so holding the key doesn't
       // cycle windows or flip the app between hidden and shown.
       if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {

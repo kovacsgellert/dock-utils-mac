@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.2
+
+### Changed
+
+- The Dock shortcuts are now on Control+Option instead of Option: hold
+  Control+Option for the number badges, then press a number to switch
+  apps. Option on its own, and Option+digit, go back to typing
+  characters like ™ and £
+
 ## 2.3.1
 
 ### Fixed

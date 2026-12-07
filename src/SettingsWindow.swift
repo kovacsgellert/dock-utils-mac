@@ -134,7 +134,7 @@ final class SettingsWindowController: NSWindowController {
     delayRow.addArrangedSubview(delayLabel)
 
     return [
-      hint("Hold Option for numbered badges on your Dock icons, then press 1–9 or 0 to switch apps. Press again to cycle an app's windows."),
+      hint("Hold Control+Option for numbered badges on your Dock icons, then press 1–9 or 0 to switch apps. Press again to cycle an app's windows."),
       section(title: "Badges", rows: [
         ("Badges always visible", alwaysSwitch),
         ("Badge delay", delayRow),

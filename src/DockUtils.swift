@@ -49,7 +49,7 @@ struct DockUtils {
     Bundle.main.bundleURL.pathExtension == "app"
   }
 
-  /// Menu-bar-style daemon: hold Option to badge Dock icons, press a number to switch.
+  /// Menu-bar-style daemon: hold Control+Option to badge Dock icons, press a number to switch.
   static func runDaemon() {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)

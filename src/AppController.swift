@@ -37,7 +37,7 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     let tapStarted = noAccessibility || hotkey.start()
     if tapStarted {
-      print("DockUtils daemon running. Hold Option to show numbers, press 1-9/0 to switch. Ctrl+C to quit.")
+      print("DockUtils daemon running. Hold Control+Option to show numbers, press 1-9/0 to switch. Ctrl+C to quit.")
     } else {
       // Launched on its own (e.g. via Finder) without Accessibility yet:
       // stay alive, prompt, and let the settings window guide the user.
@@ -95,8 +95,8 @@ final class AppController: NSObject, NSApplicationDelegate {
     let apps = DockReader.runningAppItems()
     current = apps
     guard !AppConfig.shared.badgesAlwaysVisible else { return }
-    // Hold-to-show delay, configurable 0...500 ms: quick Option taps
-    // (e.g. Option+letter combos) never flash badges.
+    // Hold-to-show delay, configurable 0...500 ms: quick Control+Option
+    // taps (e.g. Control+Option+letter combos) never flash badges.
     let work = DispatchWorkItem { [weak self] in
       MainActor.assumeIsolated {
         guard NSEvent.pressedMouseButtons == 0 else { return }
