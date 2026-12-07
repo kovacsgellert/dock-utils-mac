@@ -19,6 +19,9 @@ struct AppConfig: Equatable {
   /// Where the clone goes on each display seen so far, by display UUID
   /// (lowercased). Displays not in here follow the Dock.
   var cloneDisplays: [String: CloneDisplay] = [:]
+  /// Bundle ids of the apps whose windows each get a Dock icon of their
+  /// own (see WindowIcons), in the order they were added.
+  var windowIconApps: [String] = []
 
   /// One `dock_clones_display_<uuid>: <placement>  # <name>` line per
   /// remembered display, after the fixed settings.
@@ -38,6 +41,9 @@ struct AppConfig: Equatable {
     .bool("badges_always_visible", \.badgesAlwaysVisible, comment: "persistent mini-badges on Dock icons"),
     .bool("dock_clones", \.dockClones, comment: "clone the Dock onto your other displays"),
     .bool("dock_clones_keep_windows_clear", \.dockClonesKeepWindowsClear, comment: "shrink zoomed/tiled windows out of the clones"),
+    Key("window_icons_apps", comment: "bundle ids, comma-separated: a Dock icon per window",
+        read: { c, raw in c.windowIconApps = parseList(raw); return true },
+        write: { $0.windowIconApps.joined(separator: ", ") }),
   ]
 
   struct Key {
@@ -170,14 +176,14 @@ struct AppConfig: Equatable {
         let uuid = String(entry.key.dropFirst(Self.displayKeyPrefix.count))
         guard let display = cloneDisplays[uuid], !written.contains(entry.key) else { continue }
         written.insert(entry.key)
-        out.append(String(line.text[..<entry.valueStart]) + display.placement.configValue + String(line.text[entry.valueEnd...]))
+        out.append(Self.splice(line, display.placement.configValue))
         continue
       }
       guard let entry = line.entry, !written.contains(entry.key),
             let key = Self.keys.first(where: { $0.name == entry.key })
       else { out.append(line.text); continue }
       written.insert(key.name)
-      out.append(String(line.text[..<entry.valueStart]) + key.write(self) + String(line.text[entry.valueEnd...]))
+      out.append(Self.splice(line, key.write(self)))
     }
     while out.last?.isEmpty == true { out.removeLast() }
     for key in Self.keys where !written.contains(key.name) {
@@ -189,6 +195,15 @@ struct AppConfig: Equatable {
         + (display.name.isEmpty ? "" : "  # \(display.name)"))
     }
     return out.joined(separator: "\n") + "\n"
+  }
+
+  /// The line with its value replaced, keeping everything around it. An
+  /// empty value sits right against its comment: space them apart again.
+  private static func splice(_ line: Line, _ value: String) -> String {
+    guard let entry = line.entry else { return line.text }
+    var after = String(line.text[entry.valueEnd...])
+    if !value.isEmpty, after.hasPrefix("#") { after = "  " + after }
+    return String(line.text[..<entry.valueStart]) + value + after
   }
 
   // MARK: - Minimal flat-YAML parsing
@@ -210,14 +225,27 @@ struct AppConfig: Equatable {
       // (and the spaces before it) or the end of the line.
       let afterColon = text[text.index(after: colon)...]
       let start = afterColon.firstIndex { $0 != " " && $0 != "\t" } ?? afterColon.endIndex
-      let hash = afterColon[start...].range(of: " #")
-      var end = hash?.lowerBound ?? afterColon.endIndex
+      // An empty value can be followed straight by its comment.
+      let hash = afterColon[start...].hasPrefix("#")
+        ? start..<afterColon.index(after: start)
+        : afterColon[start...].range(of: " #")
+      var end = hash.map { $0.lowerBound > start ? $0.lowerBound : start } ?? afterColon.endIndex
       while end > start, text[text.index(before: end)] == " " || text[text.index(before: end)] == "\t" {
         end = text.index(before: end)
       }
       let comment = hash.map { text[$0.upperBound...].trimmingCharacters(in: .whitespaces) }
       return Line(text: text, entry: (key, String(text[start..<end]), start, end, comment))
     }
+  }
+
+  /// A comma-separated list, without blanks or repeats.
+  static func parseList(_ raw: String) -> [String] {
+    var out: [String] = []
+    for part in raw.split(separator: ",") {
+      let item = part.trimmingCharacters(in: .whitespaces)
+      if !item.isEmpty, !out.contains(item) { out.append(item) }
+    }
+    return out
   }
 
   private static func parseBool(_ raw: String) -> Bool? {

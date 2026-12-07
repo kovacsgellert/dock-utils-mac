@@ -33,7 +33,18 @@ final class DockModel {
 
   func refresh() {
     guard isNeeded || snapshot != nil else { return }
-    snapshot = isNeeded ? DockReader.snapshot() : nil
+    snapshot = isNeeded ? DockReader.snapshot().map(Self.withWindowTitles) : nil
     NotificationCenter.default.post(name: .dockSnapshotUpdated, object: nil)
+  }
+
+  /// Window icons are labeled by their window's title on the clones.
+  private static func withWindowTitles(_ snapshot: DockSnapshot) -> DockSnapshot {
+    var out = snapshot
+    out.items = snapshot.items.map { item in
+      guard item.kind == .app, let title = WindowIcons.shared.title(for: item.url) else { return item }
+      return DockItem(kind: item.kind, title: title, url: item.url, isRunning: item.isRunning,
+                      badge: item.badge, frame: item.frame, element: item.element)
+    }
+    return out
   }
 }

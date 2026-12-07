@@ -170,6 +170,7 @@ final class DockClones {
   /// Show All Windows, Hide and Quit (Option: Hide Others, Force Quit).
   /// Settings on the separator.
   private func menu(for item: DockItem) -> NSMenu? {
+    if item.kind == .app, let windowIcon = WindowIcons.shared.cloneMenu(for: item.url) { return windowIcon }
     let menu = NSMenu()
     func add(_ title: String, _ action: @escaping () -> Void) {
       menu.addItem(ActionMenuItem(title, action))
