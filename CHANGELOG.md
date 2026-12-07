@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.4.0
+
+### New
+
+- Window icons: a Dock icon for each window of the apps you choose in
+  Settings → Window Icons, e.g. one per VS Code window. Each gets its
+  own Control+Option number and shows on the Dock clones too; click it
+  or press its number to bring that window forward, right-click it to
+  close the window. The app's own icon stands for its oldest window;
+  the others' icons sit after the Dock's kept apps, labeled "Visual
+  Studio Code 2" and so on (the clones show the window's title). Quit a
+  window's icon to leave that window off the Dock until it's closed.
+  Stored in config.yml as `window_icons_apps`
+
+### Fixed
+
+- An empty setting in config.yml followed by its comment no longer reads
+  the comment as its value
+
 ## 2.3.2
 
 ### Changed
