@@ -11,6 +11,7 @@ struct AppConfigTests {
       badges_always_visible: 1
       dock_clones: true
       dock_clones_keep_windows_clear: false
+      window_icons_apps: com.microsoft.VSCode
       """)
     #expect(!missing)
     #expect(config.startAtLogin)
@@ -20,6 +21,7 @@ struct AppConfigTests {
     #expect(config.badgesAlwaysVisible)
     #expect(config.dockClones)
     #expect(!config.dockClonesKeepWindowsClear)
+    #expect(config.windowIconApps == ["com.microsoft.VSCode"])
   }
 
   @Test func reportsMissingKeysAndKeepsDefaults() {
@@ -139,5 +141,23 @@ struct ClonePlacementTests {
     for raw in ["", "top", "bottom-middle", "off-start", "follow-end", "left-"] {
       #expect(ClonePlacement(configValue: raw) == nil)
     }
+  }
+}
+
+struct WindowIconAppsConfigTests {
+  @Test func parsesAndRoundTripsTheList() {
+    let (config, _) = AppConfig.decode("window_icons_apps: com.microsoft.VSCode, ,com.apple.Safari,com.microsoft.VSCode\n")
+    #expect(config.windowIconApps == ["com.microsoft.VSCode", "com.apple.Safari"])
+    #expect(AppConfig.decode(config.encode(updating: nil)).config == config)
+  }
+
+  @Test func emptyValueBeforeItsCommentIsEmpty() {
+    let text = "window_icons_apps:   # bundle ids\n"
+    #expect(AppConfig.decode(text).config.windowIconApps.isEmpty)
+    var config = AppConfig.decode(text).config
+    config.windowIconApps = ["com.microsoft.VSCode"]
+    let updated = config.encode(updating: text)
+    #expect(updated.contains("window_icons_apps:   com.microsoft.VSCode  # bundle ids"))
+    #expect(AppConfig.decode(updated).config.windowIconApps == ["com.microsoft.VSCode"])
   }
 }

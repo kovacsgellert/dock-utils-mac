@@ -19,15 +19,21 @@ BUILD="${VERSION%%-*}"
 # One build per architecture (works with just the Command Line Tools,
 # unlike --arch), joined with lipo.
 BINS=()
+HELPERS=()
 for ARCH in $ARCHS; do
   TRIPLE="$ARCH-apple-macosx14.0"
   swift build -c release --product dock-utils --triple "$TRIPLE" --package-path "$ROOT"
-  BINS+=("$(swift build -c release --triple "$TRIPLE" --show-bin-path --package-path "$ROOT")/dock-utils")
+  swift build -c release --product dock-utils-window-icon --triple "$TRIPLE" --package-path "$ROOT"
+  BIN_PATH="$(swift build -c release --triple "$TRIPLE" --show-bin-path --package-path "$ROOT")"
+  BINS+=("$BIN_PATH/dock-utils")
+  HELPERS+=("$BIN_PATH/dock-utils-window-icon")
 done
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
 lipo -create -output "$APP/Contents/MacOS/dock-utils" "${BINS[@]}"
+# Copied into a bundle per window icon at run time (src/WindowIcons.swift).
+lipo -create -output "$APP/Contents/Helpers/dock-utils-window-icon" "${HELPERS[@]}"
 cp "$ROOT/assets/dock-utils.icns" "$ROOT/assets/menubar.png" "$APP/Contents/Resources/"
 sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$BUILD/g" \
   -e "s|<string>DockUtils</string>|<string>$NAME</string>|" \
@@ -67,11 +73,13 @@ if [ -n "${SIGNING_P12:-}" ]; then
   test -n "$CERT_SHA1" || { echo "ERROR: no certificate found in $SIGNING_P12" >&2; exit 1; }
   echo "Signing: identities in temporary keychain:"
   security find-identity -p codesigning "$KC"
+  codesign --force --keychain "$KC" --sign "$CERT_SHA1" "$APP/Contents/Helpers/dock-utils-window-icon"
   codesign --force --deep --keychain "$KC" --sign "$CERT_SHA1" "$APP"
   echo "Signed with self-signed certificate $CERT_SHA1"
 else
   # Ad-hoc seal so the bundle is self-consistent. The identity changes every
   # build, so macOS drops the Accessibility grant on update.
+  codesign --force --sign - "$APP/Contents/Helpers/dock-utils-window-icon"
   codesign --force --deep --sign - "$APP"
   echo "Signed ad-hoc (set SIGNING_P12 for a stable signature)"
 fi

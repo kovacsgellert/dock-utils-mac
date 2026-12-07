@@ -11,6 +11,8 @@ enum AppActivator {
   /// cycling left off instead of restarting at the first window.
   /// Single-window apps keep the old toggle: frontmost -> hide.
   static func activate(_ dockApp: DockApp) -> Bool {
+    // A window icon brings its own window forward.
+    if WindowIcons.shared.focus(helperID: dockApp.bundleIdentifier) { return true }
     let running = NSWorkspace.shared.runningApplications
     // Rotations of apps that have quit hold stale windows: drop them.
     let pids = Set(running.map(\.processIdentifier))
@@ -126,7 +128,7 @@ enum AppActivator {
   }
 
   /// Bring one window of an already-resolved app to the front with focus.
-  private static func focusWindow(app: NSRunningApplication, window: AXUIElement) {
+  static func focusWindow(app: NSRunningApplication, window: AXUIElement) {
     _ = app.activate()
     if isMinimized(window) {
       AX.set(window, kAXMinimizedAttribute, false)

@@ -61,6 +61,11 @@ final class AppController: NSObject, NSApplicationDelegate {
     DockModel.shared.start()
     persistent.sync()
     DockClones.shared.start()
+    WindowIcons.shared.start()
+  }
+
+  func applicationWillTerminate(_: Notification) {
+    WindowIcons.shared.retireAll()
   }
 
   func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {

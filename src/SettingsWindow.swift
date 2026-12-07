@@ -5,7 +5,7 @@ import ServiceManagement
 /// Settings window, macOS System Settings style: toolbar tabs (General,
 /// Dock Shortcuts, Dock Clones, About) with grouped boxes. The window
 /// resizes to each tab's content. Always used from the main thread.
-final class SettingsWindowController: NSWindowController {
+final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   private var loginSwitch: NSSwitch!
   private var loginErrorLabel: NSTextField!
   /// One per tab, shown while Accessibility is missing.
@@ -19,6 +19,9 @@ final class SettingsWindowController: NSWindowController {
   private var delaySlider: NSSlider!
   private var delayLabel: NSTextField!
   private let tabs = SettingsTabViewController()
+  private let windowAppsList = NSStackView()
+  private var addAppPopup: NSPopUpButton!
+  private var shownWindowApps: [String] = []
 
   /// Content width of every tab.
   private static let width: CGFloat = 400
@@ -51,6 +54,7 @@ final class SettingsWindowController: NSWindowController {
     tabs.addTabViewItem(tab("General", symbol: "gearshape", page: [permissionBanner()] + generalPage()))
     tabs.addTabViewItem(tab("Dock Shortcuts", symbol: "keyboard", page: [permissionBanner()] + shortcutsPage()))
     tabs.addTabViewItem(tab("Dock Clones", symbol: "rectangle.on.rectangle", page: [permissionBanner()] + clonesPage()))
+    tabs.addTabViewItem(tab("Window Icons", symbol: "macwindow.on.rectangle", page: [permissionBanner()] + windowIconsPage()))
     tabs.addTabViewItem(tab("About", symbol: "info.circle", page: [permissionBanner()] + aboutPage()))
 
     refreshAll()
@@ -160,6 +164,113 @@ final class SettingsWindowController: NSWindowController {
         (nil, hint("Click near a display's bottom, left or right edge to put its clone there: toward either end, or centered. Click the middle of a display to make it follow the Dock or turn its clone off. Each display remembers its choice.", width: DisplayArrangementView.size.width)),
       ]),
     ]
+  }
+
+  private func windowIconsPage() -> [NSView] {
+    windowAppsList.orientation = .vertical
+    windowAppsList.alignment = .leading
+    windowAppsList.spacing = 8
+    addAppPopup = NSPopUpButton(frame: .zero, pullsDown: true)
+    addAppPopup.menu?.delegate = self
+    addAppPopup.addItem(withTitle: "Add App…")
+    return [
+      hint("Give every window of these apps its own Dock icon, with its own shortcut number, on the Dock and the Dock clones. The app's icon stands for one window; the others get icons after the Dock's kept apps. Quit a window's icon to leave that window off the Dock until it's closed."),
+      section(title: "Apps", rows: [
+        (nil, windowAppsList),
+        (nil, addAppPopup),
+      ]),
+    ]
+  }
+
+  /// One row per chosen app: icon, name and a remove button.
+  private func reloadWindowApps() {
+    for view in windowAppsList.arrangedSubviews { view.removeFromSuperview() }
+    let ids = AppConfig.shared.windowIconApps
+    shownWindowApps = ids
+    if ids.isEmpty {
+      let empty = NSTextField(labelWithString: "No apps yet")
+      empty.font = .systemFont(ofSize: 13)
+      empty.textColor = .secondaryLabelColor
+      windowAppsList.addArrangedSubview(empty)
+    }
+    for id in ids {
+      let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+      let icon = NSImageView(image: url.map { NSWorkspace.shared.icon(forFile: $0.path) }
+        ?? NSImage(systemSymbolName: "questionmark.app", accessibilityDescription: nil) ?? NSImage())
+      icon.translatesAutoresizingMaskIntoConstraints = false
+      icon.widthAnchor.constraint(equalToConstant: 20).isActive = true
+      icon.heightAnchor.constraint(equalToConstant: 20).isActive = true
+      let name = NSTextField(labelWithString: url.map { Self.appName($0) } ?? id)
+      name.font = .systemFont(ofSize: 13)
+      name.toolTip = id
+      let remove = NSButton(image: NSImage(systemSymbolName: "minus.circle", accessibilityDescription: "Remove") ?? NSImage(),
+                            target: self, action: #selector(removeWindowApp(_:)))
+      remove.isBordered = false
+      remove.identifier = NSUserInterfaceItemIdentifier(id)
+      remove.toolTip = "Remove"
+      let row = NSStackView(views: [icon, name, NSView(), remove])
+      row.orientation = .horizontal
+      row.alignment = .centerY
+      row.spacing = 8
+      windowAppsList.addArrangedSubview(row)
+      row.widthAnchor.constraint(equalToConstant: Self.width - 40 - 28).isActive = true
+    }
+  }
+
+  private static func appName(_ url: URL) -> String {
+    FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+  }
+
+  /// The Add App menu: running apps not chosen yet, then Choose….
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    guard menu == addAppPopup.menu else { return }
+    while menu.items.count > 1 { menu.removeItem(at: 1) }
+    let chosen = Set(AppConfig.shared.windowIconApps)
+    let apps = NSWorkspace.shared.runningApplications.filter { app in
+      guard app.activationPolicy == .regular, let id = app.bundleIdentifier else { return false }
+      return !chosen.contains(id) && !id.hasPrefix(WindowIcons.helperPrefix) && id != Bundle.main.bundleIdentifier
+    }.sorted { ($0.localizedName ?? "").localizedStandardCompare($1.localizedName ?? "") == .orderedAscending }
+    for app in apps {
+      guard let id = app.bundleIdentifier else { continue }
+      let item = ActionMenuItem(app.localizedName ?? id) { [weak self] in self?.addWindowApp(id) }
+      if let icon = app.icon?.copy() as? NSImage {
+        icon.size = CGSize(width: 16, height: 16)
+        item.image = icon
+      }
+      menu.addItem(item)
+    }
+    if !apps.isEmpty { menu.addItem(.separator()) }
+    menu.addItem(ActionMenuItem("Choose…") { [weak self] in self?.chooseWindowApp() })
+  }
+
+  private func chooseWindowApp() {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.application]
+    panel.directoryURL = URL(fileURLWithPath: "/Applications")
+    panel.prompt = "Add"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    guard let id = Bundle(url: url)?.bundleIdentifier else { return }
+    addWindowApp(id)
+  }
+
+  private func addWindowApp(_ id: String) {
+    guard !AppConfig.shared.windowIconApps.contains(id) else { return }
+    AppConfig.shared.windowIconApps.append(id)
+    AppConfig.shared.save()
+    windowAppsChanged()
+  }
+
+  @objc private func removeWindowApp(_ sender: NSButton) {
+    guard let id = sender.identifier?.rawValue else { return }
+    AppConfig.shared.windowIconApps.removeAll { $0 == id }
+    AppConfig.shared.save()
+    windowAppsChanged()
+  }
+
+  private func windowAppsChanged() {
+    reloadWindowApps()
+    tabs.fitWindow()
+    NotificationCenter.default.post(name: .appConfigChanged, object: nil)
   }
 
   private func aboutPage() -> [NSView] {
@@ -376,6 +487,7 @@ final class SettingsWindowController: NSWindowController {
     keepClearSwitch.state = AppConfig.shared.dockClonesKeepWindowsClear ? .on : .off
     updateClonesEnabled()
     MainActor.assumeIsolated { arrangement.reload() }
+    reloadWindowApps()
     themePopup.selectItem(at: AppAppearance.allCases.firstIndex(of: AppAppearance.current) ?? 0)
     delaySlider.doubleValue = Double(AppConfig.shared.badgeDelayMs)
     delayLabel.stringValue = "\(AppConfig.shared.badgeDelayMs) ms"
@@ -482,6 +594,10 @@ final class SettingsWindowController: NSWindowController {
     guard window?.isVisible == true else { return }
     // Hand edits of config.yml are already reloaded into AppConfig.shared.
     updateClonesEnabled()
+    if shownWindowApps != AppConfig.shared.windowIconApps {
+      reloadWindowApps()
+      tabs.fitWindow()
+    }
     MainActor.assumeIsolated { arrangement.reload() }
   }
 

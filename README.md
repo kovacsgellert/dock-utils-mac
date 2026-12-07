@@ -2,16 +2,40 @@
 
 # DockUtils
 
-Small utilities for the macOS Dock:
+Small utilities for the macOS Dock: a keyboard app switcher, Dock clones for your other displays and per-window Dock icons. A menu-bar app for macOS 14+, Apple Silicon and Intel.
 
-- **Dock shortcuts:** hold **Control+Option** to overlay numbered glass badges on your Dock icons, then press a number to switch to that app — a minimal, keyboard-first app switcher.
-- **Dock clones:** optionally, a clone of the Dock on every other display, with zoomed and tiled windows kept clear of it.
+## Features
+
+**Dock shortcuts**
+- Hold **Control+Option** for numbered glass badges on your running apps' Dock icons, then press **1–9** or **0** (the 10th app) to switch to that app.
+- Press an app's number while it's frontmost to hide it. For an app with several windows, each press cycles to its next window instead.
+- Badge delay, adjustable from 0 to 500 ms (100 ms by default), so quick Control+Option+letter combos don't flash badges.
+- **Badges always visible:** optional small badges that stay on the Dock icons without holding anything.
+- Badges follow the Dock's position (bottom, left, right), stay clear of the Dock's menus and Control+Option-clicks, and hide over full-screen apps.
+
+**Dock clones** (off by default)
+- A clone of the Dock on every display the real Dock isn't on: same apps, folders and Trash in the same order, with running indicators, unread badges and hover labels. Matches the Dock's icon size, auto-hide and light/dark look.
+- **Position per display:** the bottom, left or right edge, centered or at either end, or no clone. Each display remembers its choice.
+- Clicking an item works like clicking it on the Dock. Right-click for the Dock's menu (the app's windows, Show in Finder, Show All Windows, Hide, Quit; Hide Others and Force Quit with Option). Drop files on an app or the Trash.
+- Number badges show on the clones too, so the shortcuts work from any display.
+- **Keep windows clear of the clones:** zoomed and tiled windows stop at a clone's edge, as at the real Dock.
+
+**Window icons** (off by default, chosen per app)
+- A Dock icon for each window of the apps you choose, e.g. one per VS Code window, each with its own shortcut number, on the Dock and on the clones.
+- Click an icon or press its number to bring that window forward. Right-click it to close the window.
+
+**General**
+- Settings window with a tab per feature, plus a menu-bar icon you can hide.
+- Start at login, and a light, dark or system appearance for the settings and badges.
+- Every setting lives in a plain `config.yml`, safe to edit by hand, script or sync across machines. Edits apply as soon as you save.
+- Command line: `--list` the numbered apps, `--activate <n>` to switch to one.
+- Install with Homebrew, a DMG or a PKG. Updates keep the Accessibility permission.
 
 Formerly DockShortcuts (`dock-shortcuts-mac`).
 
 ![Numbered glass badges above the Dock](screenshots/dock-overlay.png)
 
-## How it works
+## Dock shortcuts
 
 1. Hold **Control+Option** — frosted number badges appear beside each running app's Dock icon (100 ms delay, so quick `Control+Option+letter` combos stay clean).
 2. Press **1–9**, **0** (0 = 10th app) — the matching app activates, or hides if it's already frontmost. If the app has multiple windows open, repeat presses cycle through its windows instead of hiding.
@@ -26,7 +50,7 @@ Optional, off by default: **Settings → Dock Clones → Show Dock clones on oth
 - Same items in the same order (apps, separator, folders, Trash), with running indicators, badges (unread counts) and hover labels. Matches the Dock's icon size and auto-hide, and by default its position (bottom/left/right).
 - **Position per display:** Settings → Dock Clones shows your displays as they're arranged. Click near a display's bottom, left or right edge to put its clone there, at either end or centered; click the middle of a display to make it follow the Dock again or to turn its clone off. Each display remembers its choice (by display UUID), so it comes back when you reconnect that display. Displays you haven't set follow the Dock.
 - Clicking an app presses the real Dock item, so it launches, activates or un-minimizes exactly like a Dock click. Folders and Trash open in Finder.
-- Right-click (or Control-click) an item for Hide/Show, Show in Finder and Quit. Drop files on an app to open them with it, or on the Trash to move them there.
+- Right-click (or Control-click) an app for a menu like the Dock's: its windows (pick one to bring it forward), Options → Show in Finder, Show All Windows, Hide/Show and Quit, with Hide Others and Force Quit while holding Option. Right-click the separator for DockUtils Settings or Dock Settings. Drop files on an app to open them with it, or on the Trash to move them there.
 - Light or dark like the real Dock: the clones follow the system appearance, not DockUtils' own Appearance setting.
 - Follows Dock changes, display connect/disconnect and rearrangement, and the real Dock moving between displays.
 - The number badges (hold Control+Option, or always visible) show on the clones too, so Control+Option+number works from whichever display you're looking at.
@@ -35,6 +59,17 @@ Optional, off by default: **Settings → Dock Clones → Show Dock clones on oth
 How windows are kept clear: the real Dock reserves space by shrinking `NSScreen.visibleFrame`, and there's no public API to reserve more. SkyLight's private `SLSSetDockRectWithReason` does shrink another display's `visibleFrame`, but it's a single global rect shared with the real Dock, so it can't serve more than one clone. Instead, DockUtils watches other apps' windows through Accessibility (`kAXWindowResizedNotification`, `kAXWindowMovedNotification`) and, once a resize or move settles, shrinks a window whose edge is at (or within a 16 pt tiling margin of) the screen edge under a clone. Window managers often only move a window into a same-sized tile, so moves count too, but mouse drags don't, so you can still drag windows over a clone. The catch: the window first animates under the clone, then snaps back about 0.15 s later.
 
 Limitations: minimized windows aren't mirrored, folders don't pop up as stacks (or accept drops), and there's no magnification, bounce, progress bars or rearranging by dragging.
+
+## Window icons
+
+Optional, per app: **Settings → Window Icons → Add App…** (or `window_icons_apps: com.microsoft.VSCode, …`) gives each window of the chosen apps its own Dock icon. With three VS Code windows open you get three icons: VS Code's own, plus one for each other window.
+
+- Each window icon has the app's icon and a label like "Visual Studio Code 2" (the window's title on the Dock clones and at the top of its right-click menu), gets its own shortcut number (Control+Option+number) and shows on the Dock clones too.
+- Clicking it, or pressing its number, brings that window forward. Right-click it for **Close Window**.
+- The app's own icon stands for its oldest window. Window icons sit after the Dock's kept apps, where the Dock puts every running app it doesn't keep (the Dock can't place them beside the app).
+- Quit a window icon (right-click → Quit on the Dock, **Remove from Dock** on a clone) to leave that window off the Dock until it's closed.
+
+How: the Dock only shows apps, so each window icon is a tiny helper app. DockUtils copies its helper binary into a bundle per app and slot under `~/Library/Application Support/<DockUtils bundle id>/Window Icons/`, with the app's icon, signs it ad hoc and runs it while the window is open. A click on it tells DockUtils (by distributed notification) to raise the window through Accessibility. Windows on other Spaces keep their icons: DockUtils follows them by window number. The Dock labels an app it doesn't keep by its file name, read once at launch, which is why the label can't follow the window's title. Helpers also show in the Command+Tab switcher, and they quit along with DockUtils.
 
 Under the hood: Dock icon positions come from the Accessibility API (`AXDockItem` elements of the Dock process), key interception via `CGEventTap`, badges are borderless `NSPanel`s with `NSVisualEffectView`.
 
@@ -94,6 +129,7 @@ badge_delay_ms: 100  # 0...500
 badges_always_visible: false  # persistent mini-badges on Dock icons
 dock_clones: false  # clone the Dock onto your other displays
 dock_clones_keep_windows_clear: true  # shrink zoomed/tiled windows out of the clones
+window_icons_apps: com.microsoft.VSCode  # bundle ids, comma-separated: a Dock icon per window
 dock_clones_display_37d8832a-2d66-02ca-b9f7-8f30a301b230: left-start  # DELL U2720Q
 ```
 
