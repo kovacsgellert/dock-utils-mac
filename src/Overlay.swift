@@ -1,7 +1,7 @@
 import Cocoa
 
 private final class GlassBadgeView: NSVisualEffectView {
-  init(diameter: CGFloat, text: String, dark: Bool) {
+  init(diameter: CGFloat, text: String, dark: Bool, weight: NSFont.Weight = .semibold) {
     super.init(frame: CGRect(origin: .zero, size: CGSize(width: diameter, height: diameter)))
     // Dark: translucent-dark glass; light: frosted-light glass.
     material = dark ? .hudWindow : .popover
@@ -26,7 +26,7 @@ private final class GlassBadgeView: NSVisualEffectView {
     layer?.addSublayer(gloss)
 
     let label = NSTextField(labelWithString: text)
-    label.font = .systemFont(ofSize: (diameter * 0.53).rounded(), weight: .semibold)
+    label.font = .systemFont(ofSize: (diameter * 0.53).rounded(), weight: weight)
     label.textColor = dark ? .white : .black
     label.alignment = .center
     // Vertically true-center: NSTextField doesn't center text within an
@@ -73,7 +73,7 @@ final class OverlayManager {
   /// a hold overlay apart from persistent mini-badges.
   private(set) var styleShown: BadgeStyle?
   private static let holdSize: CGFloat = 28
-  private static let persistentSize: CGFloat = 20
+  private static let persistentSize: CGFloat = 23
   /// Inset of persistent badges from the icon corner (keeps them on the icon).
   private static let cornerInset: CGFloat = 2
   private static let gap: CGFloat = 8
@@ -111,8 +111,9 @@ final class OverlayManager {
       fullscreen.contains { $0.frame.contains(CGPoint(x: target.icon.midX, y: target.icon.midY)) }
     }
     // Same numbers on the Dock clones that are showing (over a full-screen
-    // app too, once revealed).
-    for app in apps {
+    // app too, once revealed). Always-visible ones are the clones' own:
+    // on cards beside the icons.
+    for app in apps where style == .hold {
       for clone in DockClones.shared.icons(of: app) {
         let inner = switch clone.edge {
         case .bottom: clone.dock.maxY
@@ -129,7 +130,9 @@ final class OverlayManager {
       let panel = panels[i]
       panel.setFrame(CGRect(origin: origin, size: CGSize(width: diameter, height: diameter)), display: false)
       panel.hasShadow = style == .hold
-      panel.contentView = GlassBadgeView(diameter: diameter, text: "\(app.index % 10)", dark: dark)
+      // Always-visible ones are small: bolder, to read at a glance.
+      panel.contentView = GlassBadgeView(diameter: diameter, text: "\(app.index % 10)", dark: dark,
+                                         weight: style == .persistent ? .bold : .semibold)
       guard i >= shownCount else { continue }
       panel.alphaValue = 0
       panel.orderFrontRegardless()

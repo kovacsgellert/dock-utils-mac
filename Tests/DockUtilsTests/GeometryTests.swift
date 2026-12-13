@@ -143,4 +143,24 @@ struct WindowClampTests {
     let parked = CGRect(x: 200, y: 840, width: 800, height: 60)
     #expect(WindowGuard.clamped(parked, screen: screen, edge: .bottom, strip: bottomStrip) == nil)
   }
+
+  @Test func quarterTilePushedBackDownIsNoticed() {
+    // Bottom-right quarter: shrunk off the clone, then the window manager
+    // re-anchors it to the screen's bottom at its new size.
+    let tile = CGRect(x: 800, y: 450, width: 800, height: 450)
+    let target = WindowGuard.clamped(tile, screen: screen, edge: .bottom, strip: bottomStrip)!
+    #expect(target.minY == 450)
+    let pushed = CGRect(x: 800, y: 900 - target.height, width: 800, height: target.height)
+    #expect(WindowGuard.pushedBack(pushed, from: tile, to: target, edge: .bottom))
+    // Where it was put: nothing to undo; resized by hand: not ours.
+    #expect(!WindowGuard.pushedBack(target, from: tile, to: target, edge: .bottom))
+    #expect(!WindowGuard.pushedBack(tile, from: tile, to: target, edge: .bottom))
+  }
+
+  @Test func leftTilePushedBackIsNoticed() {
+    let tile = CGRect(x: 0, y: 25, width: 800, height: 875)
+    let target = WindowGuard.clamped(tile, screen: screen, edge: .left, strip: leftStrip)!
+    let pushed = CGRect(x: 0, y: 25, width: target.width, height: target.height)
+    #expect(WindowGuard.pushedBack(pushed, from: tile, to: target, edge: .left))
+  }
 }

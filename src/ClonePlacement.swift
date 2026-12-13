@@ -39,42 +39,63 @@ enum ClonePlacement: Equatable {
   }
 }
 
-/// A display's remembered placement and icon size, with its name for the
-/// comment in config.yml (so the file says which display a UUID is).
+/// A display's remembered placement, icon size and widgets, with its
+/// name for the comment in config.yml (so the file says which display a
+/// UUID is).
 struct CloneDisplay: Equatable {
   var placement: ClonePlacement
   var name = ""
   /// Icon size in points, set by dragging the clone's separator; nil
   /// follows the Dock's.
   var tileSize: CGFloat?
+  /// What its clone shows after the separator; nil: the same as every
+  /// display (`dock_clones_widgets`).
+  var widgets: [WidgetSlot]?
 
   static let tileRange: ClosedRange<CGFloat> = 16...128
 
-  /// Nothing to remember: placed and sized like the Dock.
-  var isDefault: Bool { placement == .followDock && tileSize == nil }
+  /// Nothing to remember: placed, sized and filled like the rest.
+  var isDefault: Bool { placement == .followDock && tileSize == nil && widgets == nil }
 
-  /// As written in config.yml: the placement, then `, size <points>`
-  /// when resized (`bottom-end, size 40`, `follow, size 64`).
+  /// As written in config.yml: the placement, then `size <points>` when
+  /// resized and `widgets <names>` when it has its own, comma-separated
+  /// (`bottom-end, size 40`, `follow, widgets clock calendar trash`).
   var configValue: String {
-    placement.configValue + (tileSize.map { ", size \(Int($0))" } ?? "")
+    var parts = [placement.configValue]
+    if let tileSize { parts.append("size \(Int(tileSize))") }
+    if let widgets { parts.append("widgets " + (widgets.isEmpty ? "none" : widgets.map(\.rawValue).joined(separator: " "))) }
+    return parts.joined(separator: ", ")
   }
 
-  init(placement: ClonePlacement, name: String = "", tileSize: CGFloat? = nil) {
+  init(placement: ClonePlacement, name: String = "", tileSize: CGFloat? = nil, widgets: [WidgetSlot]? = nil) {
     self.placement = placement
     self.name = name
     self.tileSize = tileSize
+    self.widgets = widgets
   }
 
+  /// Nil when the placement or an option is invalid. Unknown widget
+  /// names are skipped, as in `dock_clones_widgets`.
   init?(configValue raw: String, name: String) {
-    let parts = raw.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+    let parts = raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
     guard let first = parts.first, let placement = ClonePlacement(configValue: first) else { return nil }
-    var size: CGFloat?
-    if parts.count == 2 {
-      let words = parts[1].lowercased().split(separator: " ")
-      guard words.count == 2, words[0] == "size", let points = Double(words[1]) else { return nil }
-      size = CGFloat(points).clamped(Self.tileRange.lowerBound, Self.tileRange.upperBound)
+    self.init(placement: placement, name: name)
+    var names: [String]?
+    for part in parts.dropFirst() {
+      let words = part.lowercased().split(separator: " ").map(String.init)
+      switch words.first {
+      case "size":
+        guard words.count == 2, let points = Double(words[1]) else { return nil }
+        tileSize = CGFloat(points).clamped(Self.tileRange.lowerBound, Self.tileRange.upperBound)
+      case "widgets":
+        names = Array(words.dropFirst())
+      default:
+        // `widgets clock, calendar`: the list went on after a comma.
+        guard names != nil else { return nil }
+        names! += words
+      }
     }
-    self.init(placement: placement, name: name, tileSize: size)
+    if let names { widgets = names == ["none"] ? [] : WidgetSlot.parse(names) }
   }
 }
 

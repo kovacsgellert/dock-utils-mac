@@ -1,6 +1,6 @@
 import Cocoa
 
-/// Settings → Widgets: what goes after the clones' separator. One row per
+/// Settings → Icons & Widgets: what goes after the clones' separator. One row per
 /// widget with a checkbox; drag rows to reorder. Checked rows, top to
 /// bottom, are the clones' order.
 final class WidgetListView: NSView, NSTableViewDataSource, NSTableViewDelegate {
@@ -16,7 +16,7 @@ final class WidgetListView: NSView, NSTableViewDataSource, NSTableViewDelegate {
   private static let rowHeight: CGFloat = 30
 
   init(width: CGFloat) {
-    super.init(frame: CGRect(x: 0, y: 0, width: width, height: Self.rowHeight * CGFloat(WidgetSlot.allCases.count)))
+    super.init(frame: CGRect(x: 0, y: 0, width: width, height: Self.rowHeight * CGFloat(WidgetSlot.offered.count)))
     let column = NSTableColumn(identifier: .init("widget"))
     column.width = width
     table.addTableColumn(column)
@@ -45,7 +45,7 @@ final class WidgetListView: NSView, NSTableViewDataSource, NSTableViewDelegate {
 
   /// Checked widgets first, in their order, then the rest.
   func show(_ chosen: [WidgetSlot]) {
-    let fresh = chosen.map { ($0, true) } + WidgetSlot.allCases.filter { !chosen.contains($0) }.map { ($0, false) }
+    let fresh = chosen.map { ($0, true) } + WidgetSlot.offered.filter { !chosen.contains($0) }.map { ($0, false) }
     guard fresh.map(\.0) != rows.map(\.slot) || fresh.map(\.1) != rows.map(\.on) else { return }
     rows = fresh
     table.reloadData()

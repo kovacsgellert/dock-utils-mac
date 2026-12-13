@@ -35,7 +35,7 @@ struct WidgetSlotsTests {
 
   @Test func widgetsAreLongerThanAnIconAlongTheClone() {
     let icon = DockCloneLayout.slot(tile: 48)
-    for widget in [DockWidget.clock, .calendar] {
+    for widget in [DockWidget.clock, .calendar, .battery, .cpu, .memory] {
       // Wider on a bottom clone, taller on a side one.
       #expect(WidgetText.slotLength(widget, tile: 48, horizontal: true) > icon * 1.3)
       #expect(WidgetText.slotLength(widget, tile: 48, horizontal: false) > icon)
@@ -55,10 +55,64 @@ struct WidgetSlotsTests {
     }
   }
 
+  @Test func batteryOnlyWithABattery() {
+    #expect(dock.withWidgets([.battery, .cpu], hasBattery: true).items.map(\.title) == ["Safari", "", "Battery", "CPU"])
+    #expect(dock.withWidgets([.battery, .cpu], hasBattery: false).items.map(\.title) == ["Safari", "", "CPU"])
+  }
+
+  @Test func calendarIsOneLineAlongABottomClone() {
+    let date = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 13))!
+    let lines = WidgetText.lines(.calendar, WidgetReadings(date: date), tile: 48, horizontal: true)
+    #expect(lines.count == 1)
+    #expect(lines[0].count == 2)
+    #expect(WidgetText.lines(.calendar, WidgetReadings(date: date), tile: 48, horizontal: false).count == 3)
+  }
+
+  @Test func readingsShowAsPercentages() {
+    let r = WidgetReadings(cpu: 0.123, memoryBytes: (75, 100))
+    for (widget, expected) in [(DockWidget.cpu, WidgetText.percent(0.123)), (.memory, WidgetText.percent(0.75))] {
+      guard case let .text(text, _, _) = WidgetText.lines(widget, r, tile: 48, horizontal: true)[0].last! else {
+        Issue.record("no value"); continue
+      }
+      #expect(text == expected)
+    }
+    #expect(WidgetText.percent(nil) == "–")
+  }
+
   @Test func unknownWidgetsInConfigAreSkipped() {
     let (config, _) = AppConfig.decode("dock_clones_widgets: clock, weather, trash\n")
     #expect(config.dockClonesWidgets == [.clock, .trash])
     let (empty, _) = AppConfig.decode("dock_clones_widgets:\n")
     #expect(empty.dockClonesWidgets.isEmpty)
+  }
+
+  @Test func displaysCanHaveTheirOwnWidgets() {
+    let (config, _) = AppConfig.decode("""
+      dock_clones_widgets: folders, trash
+      dock_clones_display_aaaa: bottom, widgets clock calendar trash  # LG
+      dock_clones_display_bbbb: left-end, size 40, widgets none
+      dock_clones_display_cccc: right, widgets cpu, memory, weather
+      dock_clones_display_dddd: right
+      """)
+    #expect(config.widgets(forDisplay: "aaaa") == [.clock, .calendar, .trash])
+    #expect(config.widgets(forDisplay: "bbbb") == [])
+    #expect(config.cloneDisplays["bbbb"]?.tileSize == 40)
+    // A list that went on after commas; unknown names skipped.
+    #expect(config.widgets(forDisplay: "cccc") == [.cpu, .memory])
+    #expect(config.widgets(forDisplay: "dddd") == [.folders, .trash])
+    #expect(config.widgets(forDisplay: nil) == [.folders, .trash])
+  }
+
+  @Test func ownWidgetsRoundTrip() {
+    var config = AppConfig()
+    config.cloneDisplays = [
+      "aaaa": CloneDisplay(placement: .followDock, name: "LG", widgets: [.battery, .clock]),
+      "bbbb": CloneDisplay(placement: .edge(.left, .start), tileSize: 36, widgets: []),
+    ]
+    let text = config.encode(updating: nil)
+    #expect(text.contains("\ndock_clones_display_aaaa: follow, widgets battery clock  # LG\n"))
+    #expect(text.contains("\ndock_clones_display_bbbb: left-start, size 36, widgets none\n"))
+    #expect(AppConfig.decode(text).config.cloneDisplays == config.cloneDisplays)
+    #expect(!CloneDisplay(placement: .followDock, widgets: []).isDefault)
   }
 }

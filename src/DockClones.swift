@@ -111,14 +111,18 @@ final class DockClones {
       } else if let size = screen.displayUUID.flatMap({ config.cloneDisplays[$0]?.tileSize }) {
         displayPrefs.tileSize = size
       }
+      // Its own widgets, or every display's.
+      let items = snapshot.withWidgets(config.widgets(forDisplay: screen.displayUUID)).items
       let layout = DockCloneLayout(
-        items: snapshot.items, prefs: displayPrefs, screen: screen.frame,
-        edge: edge, align: align, top: screen.visibleFrame.maxY
+        items: items, prefs: displayPrefs, screen: screen.frame,
+        edge: edge, align: align, top: screen.visibleFrame.maxY,
+        // Always-visible badges: numbers on cards beside the icons.
+        cards: config.badgesAlwaysVisible ? CardStyle(titles: config.badgesShowTitles) : nil
       )
       if let panel = panels[id] {
-        panel.update(layout: layout, items: snapshot.items)
+        panel.update(layout: layout, items: items)
       } else {
-        let panel = DockClonePanel(layout: layout, items: snapshot.items) { [weak self] item in
+        let panel = DockClonePanel(layout: layout, items: items) { [weak self] item in
           self?.click(item)
         }
         panel.onPointer = { [weak self] inside in self?.pointer(inside: inside, id: id) }
@@ -151,10 +155,9 @@ final class DockClones {
     var out: [(frame: CGRect, edge: DockEdge, dock: CGRect)] = []
     for panel in panels.values where panel.isRevealed {
       let layout = panel.layout
-      for (item, slot) in zip(snapshot.items, layout.itemRects) where item.kind == .app && item.window == app.window {
+      for (item, slot) in zip(panel.items, layout.itemRects) where item.kind == .app && item.window == app.window {
         guard app.bundleURL.map({ $0.path == item.url?.path }) ?? (item.title == app.title) else { continue }
-        let slot = slot.offsetBy(dx: layout.frame.minX, dy: layout.frame.minY)
-        let icon = CGRect(x: slot.midX - layout.tile / 2, y: slot.midY - layout.tile / 2, width: layout.tile, height: layout.tile)
+        let icon = layout.iconRect(in: slot, item: item).offsetBy(dx: layout.frame.minX, dy: layout.frame.minY)
         out.append((icon, layout.edge, layout.frame))
       }
     }
@@ -165,7 +168,7 @@ final class DockClones {
   /// (not for every badge count or running-state flip).
   private func iconsMayHaveMoved() {
     let key = panels.values.filter(\.isRevealed).map { panel in
-      "\(panel.layout.frame)|" + snapshot.items.map { $0.url?.path ?? $0.title }.joined(separator: ",")
+      "\(panel.layout.frame)|" + panel.items.map { $0.url?.path ?? $0.title }.joined(separator: ",")
     }.sorted()
     guard key != lastIconsKey else { return }
     lastIconsKey = key
@@ -203,8 +206,10 @@ final class DockClones {
     case .trash:
       NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory() + "/.Trash"))
     case let .widget(widget):
-      if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: widget.appBundleID) {
+      if let app = widget.appBundleID.flatMap(NSWorkspace.shared.urlForApplication(withBundleIdentifier:)) {
         NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+      } else if let settings = widget.settings {
+        NSWorkspace.shared.open(settings.url)
       }
     case .separator:
       break
@@ -239,12 +244,24 @@ final class DockClones {
 
   /// Saves a display's icon size (nil: the Dock's again).
   private func setTileSize(_ size: CGFloat?, uuid: String, name: String) {
-    var display = AppConfig.shared.cloneDisplays[uuid] ?? CloneDisplay(placement: .followDock)
-    display.name = name
-    display.tileSize = size
-    AppConfig.shared.cloneDisplays[uuid] = display.isDefault ? nil : display
-    AppConfig.shared.save()
-    NotificationCenter.default.post(name: .appConfigChanged, object: nil)
+    AppConfig.updateDisplay(uuid, name: name) { $0.tileSize = size }
+  }
+
+  /// Takes a widget off one clone. With other clones showing, that clone
+  /// gets a list of its own; a lone clone edits the one it uses.
+  private func remove(_ widget: DockWidget, display id: CGDirectDisplayID) {
+    let screen = NSScreen.screens.first { $0.displayID == id }
+    guard let screen, let uuid = screen.displayUUID,
+          panels.count > 1 || AppConfig.shared.cloneDisplays[uuid]?.widgets != nil
+    else {
+      AppConfig.shared.dockClonesWidgets.removeAll { $0.widget == widget }
+      AppConfig.shared.save()
+      NotificationCenter.default.post(name: .appConfigChanged, object: nil)
+      return
+    }
+    AppConfig.updateDisplay(uuid, name: screen.localizedName) { display in
+      display.widgets = AppConfig.shared.widgets(forDisplay: uuid).filter { $0.widget != widget }
+    }
   }
 
   private func menu(for item: DockItem, display id: CGDirectDisplayID) -> NSMenu? {
@@ -304,17 +321,16 @@ final class DockClones {
     case .trash:
       add("Open") { [weak self] in self?.click(item) }
     case let .widget(widget):
-      add("Open \(widget.title)") { [weak self] in self?.click(item) }
-      add("Date & Time Settings…") {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Date-Time-Settings.extension")!)
+      if let app = widget.appBundleID.flatMap(NSWorkspace.shared.urlForApplication(withBundleIdentifier:)) {
+        let name = FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
+        add("Open \(name)") { [weak self] in self?.click(item) }
       }
-      menu.addItem(.separator())
-      add("Remove from Dock") {
-        AppConfig.shared.dockClonesWidgets.removeAll { $0.widget == widget }
-        AppConfig.shared.save()
-        NotificationCenter.default.post(name: .appConfigChanged, object: nil)
+      if let settings = widget.settings {
+        add(settings.title) { NSWorkspace.shared.open(settings.url) }
       }
-      add("Widget Settings…") { SettingsWindowController.shared.show(tab: "Widgets") }
+      if !menu.items.isEmpty { menu.addItem(.separator()) }
+      add("Remove from Dock") { [weak self] in self?.remove(widget, display: id) }
+      add("Widget Settings…") { [weak self] in self?.showWidgetSettings(display: id) }
     case .separator:
       // Resized by dragging the separator: back to the Dock's size.
       if let screen = NSScreen.screens.first(where: { $0.displayID == id }), let uuid = screen.displayUUID,
@@ -323,12 +339,18 @@ final class DockClones {
         menu.addItem(.separator())
       }
       add("DockUtils Settings…") { SettingsWindowController.shared.show() }
-      add("Widget Settings…") { SettingsWindowController.shared.show(tab: "Widgets") }
+      add("Widget Settings…") { [weak self] in self?.showWidgetSettings(display: id) }
       add("Dock Settings…") {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")!)
       }
     }
     return menu
+  }
+
+  /// Settings → Icons & Widgets, on this clone's display.
+  private func showWidgetSettings(display id: CGDirectDisplayID) {
+    let uuid = NSScreen.screens.first { $0.displayID == id }?.displayUUID
+    SettingsWindowController.shared.showWidgets(display: panels.count > 1 ? uuid : nil)
   }
 
   /// One item per titled window, as at the top of the Dock's menu: a

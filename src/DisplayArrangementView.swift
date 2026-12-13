@@ -18,6 +18,8 @@ final class DisplayArrangementView: NSView {
     let placement: ClonePlacement
     /// Resized by dragging its clone's separator; nil: the Dock's size.
     let tileSize: CGFloat?
+    /// After its clone's separator.
+    let widgets: [WidgetSlot]
   }
 
   /// A spot a click would put the clone.
@@ -70,7 +72,8 @@ final class DisplayArrangementView: NSView {
         uuid: uuid, name: screen.localizedName, frame: screen.frame, top: screen.visibleFrame.maxY,
         hasDock: dockID != nil && screen.displayID == dockID,
         placement: uuid.flatMap { AppConfig.shared.cloneDisplays[$0]?.placement } ?? .followDock,
-        tileSize: uuid.flatMap { AppConfig.shared.cloneDisplays[$0]?.tileSize }
+        tileSize: uuid.flatMap { AppConfig.shared.cloneDisplays[$0]?.tileSize },
+        widgets: AppConfig.shared.widgets(forDisplay: uuid)
       )
     }
     show(fresh, dockFrame: freshDock, items: snapshot?.items ?? [], prefs: DockPrefs.read())
@@ -111,6 +114,7 @@ final class DisplayArrangementView: NSView {
   private func cloneFrame(on display: Display, edge: DockEdge, align: CloneAlign) -> CGRect {
     var prefs = prefs
     if let size = display.tileSize { prefs.tileSize = size }
+    let items = DockSnapshot(items: items).withWidgets(display.widgets).items
     return DockCloneLayout(items: items, prefs: prefs, screen: display.frame, edge: edge, align: align, top: display.top).frame
   }
 

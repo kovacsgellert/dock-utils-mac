@@ -37,13 +37,12 @@ final class DockModel {
     NotificationCenter.default.post(name: .dockSnapshotUpdated, object: nil)
   }
 
-  /// The Dock read now, as the clones show it: with their window icons,
-  /// their own choice after the separator (folders, widgets, Trash) and,
-  /// while they replace the Dock, without Finder unless it has a window
-  /// open.
+  /// The Dock read now, as the clones show it: with their window icons
+  /// and, while they replace the Dock, without Finder unless it has a
+  /// window open. Each clone puts its own choice after the separator
+  /// (`withWidgets`), which numbers no apps.
   static func read() -> DockSnapshot? {
     guard var snapshot = DockReader.snapshot().map(WindowIcons.shared.withWindowIcons) else { return nil }
-    snapshot = snapshot.withWidgets(AppConfig.shared.dockClonesWidgets)
     if DockReplacement.shared.isReplacing, !Finder.hasWindows() {
       snapshot = snapshot.withoutFinder()
     }
