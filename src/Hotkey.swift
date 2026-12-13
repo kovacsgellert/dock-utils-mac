@@ -64,7 +64,7 @@ final class HotkeyManager {
     down ? onOptionDown?() : onOptionUp?()
   }
 
-  fileprivate func handle(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+  func handle(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
     let pass = Unmanaged.passUnretained(event)
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
