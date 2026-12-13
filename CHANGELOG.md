@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.5.0
+
+### New
+
+- Dock clones: replace the macOS Dock. Settings → Dock Clones →
+  Replace the macOS Dock hides the real Dock and puts a clone on its
+  display too. The Dock comes back, with its settings as they were, when
+  you turn this off, choose Bring Back the macOS Dock in the menu-bar
+  menu, press Command+Option+D or quit DockUtils, and by itself if
+  DockUtils crashes. `dock-utils --restore-dock` brings it back from the
+  command line. Stored in config.yml as `dock_clones_replace_dock`
+
+### Changed
+
+- Window icons are now on the Dock clones only, right next to their
+  app's icon (they used to sit after the Dock's kept apps), labeled by
+  their window's title. Their shortcut numbers follow the clones'
+  order. The real Dock no longer shows them: no more helper apps in the
+  Dock, Command+Tab or Application Support. Remove from Dock replaces
+  quitting a window's icon
+- DockUtils quits cleanly on SIGTERM, SIGINT and SIGHUP (e.g. Ctrl+C
+  on `--daemon`)
+
 ## 2.4.0
 
 ### New

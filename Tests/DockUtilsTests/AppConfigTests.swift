@@ -11,6 +11,7 @@ struct AppConfigTests {
       badges_always_visible: 1
       dock_clones: true
       dock_clones_keep_windows_clear: false
+      dock_clones_replace_dock: true
       window_icons_apps: com.microsoft.VSCode
       """)
     #expect(!missing)
@@ -21,6 +22,7 @@ struct AppConfigTests {
     #expect(config.badgesAlwaysVisible)
     #expect(config.dockClones)
     #expect(!config.dockClonesKeepWindowsClear)
+    #expect(config.dockClonesReplaceDock)
     #expect(config.windowIconApps == ["com.microsoft.VSCode"])
   }
 

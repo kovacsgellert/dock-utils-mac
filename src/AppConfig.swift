@@ -16,11 +16,14 @@ struct AppConfig: Equatable {
   var dockClones = false
   /// Shrink zoomed/tiled windows out of the clones' area.
   var dockClonesKeepWindowsClear = true
+  /// Hide the macOS Dock and put a clone on its display too (see
+  /// DockReplacement). Only while `dockClones` is on.
+  var dockClonesReplaceDock = false
   /// Where the clone goes on each display seen so far, by display UUID
   /// (lowercased). Displays not in here follow the Dock.
   var cloneDisplays: [String: CloneDisplay] = [:]
-  /// Bundle ids of the apps whose windows each get a Dock icon of their
-  /// own (see WindowIcons), in the order they were added.
+  /// Bundle ids of the apps whose windows each get an icon of their own
+  /// on the Dock clones (see WindowIcons), in the order they were added.
   var windowIconApps: [String] = []
 
   /// One `dock_clones_display_<uuid>: <placement>  # <name>` line per
@@ -41,7 +44,8 @@ struct AppConfig: Equatable {
     .bool("badges_always_visible", \.badgesAlwaysVisible, comment: "persistent mini-badges on Dock icons"),
     .bool("dock_clones", \.dockClones, comment: "clone the Dock onto your other displays"),
     .bool("dock_clones_keep_windows_clear", \.dockClonesKeepWindowsClear, comment: "shrink zoomed/tiled windows out of the clones"),
-    Key("window_icons_apps", comment: "bundle ids, comma-separated: a Dock icon per window",
+    .bool("dock_clones_replace_dock", \.dockClonesReplaceDock, comment: "hide the macOS Dock: a clone on its display too"),
+    Key("window_icons_apps", comment: "bundle ids, comma-separated: a clone icon per window",
         read: { c, raw in c.windowIconApps = parseList(raw); return true },
         write: { $0.windowIconApps.joined(separator: ", ") }),
   ]

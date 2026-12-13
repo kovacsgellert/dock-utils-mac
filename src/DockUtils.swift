@@ -10,6 +10,14 @@ struct DockUtils {
     // system's default ~6 s. Applies to every element of this process.
     AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.5)
     let args = CommandLine.arguments
+    // Started by DockUtils itself while it hides the Dock (see DockReplacement).
+    if let i = args.firstIndex(of: watchdogFlag), args.count > i + 1, let parent = pid_t(args[i + 1]) {
+      DockReplacement.runWatchdog(parent: parent)
+    }
+    if args.contains("--restore-dock") {
+      DockReplacement.restoreFromCommandLine()
+      return
+    }
     if args.contains("--daemon") || (args.count == 1 && isAppBundle) {
       runDaemon()
       return
@@ -41,8 +49,10 @@ struct DockUtils {
       print("Activating \(app.title)...")
       exit(AppActivator.activate(app) ? 0 : 1)
     }
-    print("Usage: dock-utils [--list] [--activate <1-9,0>] [--daemon] [--no-accessibility]")
+    print("Usage: dock-utils [--list] [--activate <1-9,0>] [--daemon] [--no-accessibility] [--restore-dock]")
   }
+
+  static let watchdogFlag = "--dock-watchdog"
 
   /// True when running as DockUtils.app rather than a bare binary.
   static var isAppBundle: Bool {

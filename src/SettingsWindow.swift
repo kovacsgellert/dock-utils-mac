@@ -14,6 +14,8 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   private var alwaysSwitch: NSSwitch!
   private var clonesSwitch: NSSwitch!
   private var keepClearSwitch: NSSwitch!
+  private var replaceSwitch: NSSwitch!
+  private var replaceNote: NSTextField!
   private let arrangement = DisplayArrangementView()
   private var themePopup: NSPopUpButton!
   private var delaySlider: NSSlider!
@@ -69,7 +71,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     )
     // The display map follows displays coming and going, the Dock moving
     // and hand edits of config.yml while the window is open.
-    for name in [NSApplication.didChangeScreenParametersNotification, .dockSnapshotUpdated, .appConfigChanged] {
+    for name in [NSApplication.didChangeScreenParametersNotification, .dockSnapshotUpdated, .appConfigChanged, .dockReplacementChanged] {
       NotificationCenter.default.addObserver(self, selector: #selector(refreshArrangement), name: name, object: nil)
     }
     arrangement.onChange = { [weak self] uuid, name, placement in
@@ -153,11 +155,17 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     keepClearSwitch = NSSwitch()
     keepClearSwitch.target = self
     keepClearSwitch.action = #selector(keepClearToggled(_:))
+    replaceSwitch = NSSwitch()
+    replaceSwitch.target = self
+    replaceSwitch.action = #selector(replaceToggled(_:))
+    replaceNote = hint("", width: Self.width - 40 - 28)
     return [
       hint("A clone of the Dock on every display the real Dock isn't on, with the same apps, running indicators and badges. Zoomed and tiled windows stop at a clone's edge."),
       section(title: "Dock Clones", rows: [
         ("Show Dock clones on other displays", clonesSwitch),
         ("Keep windows clear of the clones", keepClearSwitch),
+        ("Replace the macOS Dock", replaceSwitch),
+        (nil, replaceNote),
       ]),
       section(title: "Position", rows: [
         (nil, arrangement),
@@ -174,7 +182,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     addAppPopup.menu?.delegate = self
     addAppPopup.addItem(withTitle: "Add App…")
     return [
-      hint("Give every window of these apps its own Dock icon, with its own shortcut number, on the Dock and the Dock clones. The app's icon stands for one window; the others get icons after the Dock's kept apps. Quit a window's icon to leave that window off the Dock until it's closed."),
+      hint("On the Dock clones, every window of these apps gets its own icon, right after the app's, with its own shortcut number. The app's icon stands for one window. Right-click a window's icon to close the window, or to take its icon away until it closes. Needs Dock clones."),
       section(title: "Apps", rows: [
         (nil, windowAppsList),
         (nil, addAppPopup),
@@ -228,7 +236,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     let chosen = Set(AppConfig.shared.windowIconApps)
     let apps = NSWorkspace.shared.runningApplications.filter { app in
       guard app.activationPolicy == .regular, let id = app.bundleIdentifier else { return false }
-      return !chosen.contains(id) && !id.hasPrefix(WindowIcons.helperPrefix) && id != Bundle.main.bundleIdentifier
+      return !chosen.contains(id) && id != Bundle.main.bundleIdentifier
     }.sorted { ($0.localizedName ?? "").localizedStandardCompare($1.localizedName ?? "") == .orderedAscending }
     for app in apps {
       guard let id = app.bundleIdentifier else { continue }
@@ -485,6 +493,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     alwaysSwitch.state = AppConfig.shared.badgesAlwaysVisible ? .on : .off
     clonesSwitch.state = AppConfig.shared.dockClones ? .on : .off
     keepClearSwitch.state = AppConfig.shared.dockClonesKeepWindowsClear ? .on : .off
+    replaceSwitch.state = AppConfig.shared.dockClonesReplaceDock ? .on : .off
     updateClonesEnabled()
     MainActor.assumeIsolated { arrangement.reload() }
     reloadWindowApps()
@@ -587,12 +596,30 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   /// Clone options only matter while clones are on.
   private func updateClonesEnabled() {
     keepClearSwitch.isEnabled = AppConfig.shared.dockClones
+    replaceSwitch.isEnabled = AppConfig.shared.dockClones
     arrangement.isEnabled = AppConfig.shared.dockClones
+    updateReplaceNote()
+  }
+
+  /// How to get the Dock back, or why it came back by itself.
+  private func updateReplaceNote() {
+    let old = replaceNote.stringValue
+    let reason = MainActor.assumeIsolated { DockReplacement.shared.interruption }
+    if let reason, AppConfig.shared.dockClones, AppConfig.shared.dockClonesReplaceDock {
+      replaceNote.stringValue = reason + " Turn this off and on again to replace it."
+      replaceNote.textColor = .systemOrange
+    } else {
+      replaceNote.stringValue = "Hides the macOS Dock and puts a clone on its display too. It comes back when you turn this off or quit DockUtils, and if DockUtils crashes. Press Command+Option+D to bring it back anytime."
+      replaceNote.textColor = .secondaryLabelColor
+    }
+    if replaceNote.stringValue != old { tabs.fitWindow() }
   }
 
   @objc private func refreshArrangement() {
     guard window?.isVisible == true else { return }
     // Hand edits of config.yml are already reloaded into AppConfig.shared.
+    // (The menu bar's Bring Back the macOS Dock turns replacing off.)
+    replaceSwitch.state = AppConfig.shared.dockClonesReplaceDock ? .on : .off
     updateClonesEnabled()
     if shownWindowApps != AppConfig.shared.windowIconApps {
       reloadWindowApps()
@@ -609,6 +636,12 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     } else {
       AppConfig.shared.cloneDisplays[uuid] = CloneDisplay(placement: placement, name: name)
     }
+    AppConfig.shared.save()
+    NotificationCenter.default.post(name: .appConfigChanged, object: nil)
+  }
+
+  @objc private func replaceToggled(_ sender: NSSwitch) {
+    AppConfig.shared.dockClonesReplaceDock = sender.state == .on
     AppConfig.shared.save()
     NotificationCenter.default.post(name: .appConfigChanged, object: nil)
   }
