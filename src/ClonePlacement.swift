@@ -39,11 +39,43 @@ enum ClonePlacement: Equatable {
   }
 }
 
-/// A display's remembered placement, with its name for the comment in
-/// config.yml (so the file says which display a UUID is).
+/// A display's remembered placement and icon size, with its name for the
+/// comment in config.yml (so the file says which display a UUID is).
 struct CloneDisplay: Equatable {
   var placement: ClonePlacement
   var name = ""
+  /// Icon size in points, set by dragging the clone's separator; nil
+  /// follows the Dock's.
+  var tileSize: CGFloat?
+
+  static let tileRange: ClosedRange<CGFloat> = 16...128
+
+  /// Nothing to remember: placed and sized like the Dock.
+  var isDefault: Bool { placement == .followDock && tileSize == nil }
+
+  /// As written in config.yml: the placement, then `, size <points>`
+  /// when resized (`bottom-end, size 40`, `follow, size 64`).
+  var configValue: String {
+    placement.configValue + (tileSize.map { ", size \(Int($0))" } ?? "")
+  }
+
+  init(placement: ClonePlacement, name: String = "", tileSize: CGFloat? = nil) {
+    self.placement = placement
+    self.name = name
+    self.tileSize = tileSize
+  }
+
+  init?(configValue raw: String, name: String) {
+    let parts = raw.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+    guard let first = parts.first, let placement = ClonePlacement(configValue: first) else { return nil }
+    var size: CGFloat?
+    if parts.count == 2 {
+      let words = parts[1].lowercased().split(separator: " ")
+      guard words.count == 2, words[0] == "size", let points = Double(words[1]) else { return nil }
+      size = CGFloat(points).clamped(Self.tileRange.lowerBound, Self.tileRange.upperBound)
+    }
+    self.init(placement: placement, name: name, tileSize: size)
+  }
 }
 
 extension NSScreen {

@@ -13,6 +13,7 @@ struct AppConfigTests {
       dock_clones_keep_windows_clear: false
       dock_clones_replace_dock: true
       window_icons_apps: com.microsoft.VSCode
+      dock_clones_widgets: Clock, calendar, trash
       """)
     #expect(!missing)
     #expect(config.startAtLogin)
@@ -24,6 +25,7 @@ struct AppConfigTests {
     #expect(!config.dockClonesKeepWindowsClear)
     #expect(config.dockClonesReplaceDock)
     #expect(config.windowIconApps == ["com.microsoft.VSCode"])
+    #expect(config.dockClonesWidgets == [.clock, .calendar, .trash])
   }
 
   @Test func acceptsQuotedValues() {

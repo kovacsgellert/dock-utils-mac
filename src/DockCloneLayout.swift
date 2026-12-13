@@ -38,7 +38,12 @@ struct DockCloneLayout: Equatable {
     let endPad = Self.endPadding(tile: tile)
     var along = endPad
     for item in items {
-      let len = item.kind == .separator ? Self.separatorSlot(tile: tile) : Self.slot(tile: tile)
+      let len = switch item.kind {
+      case .separator: Self.separatorSlot(tile: tile)
+      // Wider along a bottom clone, taller along a side one.
+      case let .widget(widget): WidgetText.slotLength(widget, tile: tile, horizontal: horizontal)
+      default: Self.slot(tile: tile)
+      }
       rects.append(horizontal
         ? CGRect(x: along, y: 0, width: len, height: thick)
         : CGRect(x: 0, y: along, width: thick, height: len))
