@@ -6,8 +6,11 @@ struct DockApp: Equatable {
   let index: Int // 1-based number shown to user
   let title: String
   let bundleURL: URL?
-  /// AX (global, top-left origin) coordinates.
+  /// AX (global, top-left origin) coordinates; zero for a window icon,
+  /// which isn't on the real Dock.
   let frame: CGRect
+  /// A window icon's window (see WindowIcons).
+  var window: CGWindowID?
   var bundleIdentifier: String? {
     guard let url = bundleURL else { return nil }
     return Bundle(url: url)?.bundleIdentifier
@@ -29,11 +32,25 @@ struct DockItem: Equatable {
   let frame: CGRect
   /// The real Dock's element, pressed to mirror a click exactly.
   let element: AXUIElement?
+  /// The window a window icon stands for (see WindowIcons); such items
+  /// are only on the clones.
+  var window: CGWindowID?
+
+  /// Shown in the same place on a clone: the same app, folder or window.
+  func sameSlot(as other: DockItem) -> Bool {
+    kind == other.kind && url == other.url && window == other.window
+  }
+
+  /// Drawn the same on a clone.
+  func sameLook(as other: DockItem) -> Bool {
+    sameSlot(as: other) && isRunning == other.isRunning && badge == other.badge
+  }
 
   /// Frame and element are left out: the frame jitters while the Dock
   /// magnifies, and elements are recreated as the Dock changes.
   static func == (a: DockItem, b: DockItem) -> Bool {
     a.kind == b.kind && a.title == b.title && a.url == b.url && a.isRunning == b.isRunning && a.badge == b.badge
+      && a.window == b.window
   }
 }
 
@@ -46,12 +63,14 @@ struct DockSnapshot: Equatable {
   /// Running apps in Dock order, numbered from 1 for the shortcuts.
   var runningApps: [DockApp] {
     items.filter { $0.kind == .app && $0.isRunning }.enumerated().map { i, item in
-      DockApp(index: i + 1, title: item.title, bundleURL: item.url, frame: item.frame)
+      DockApp(index: i + 1, title: item.title, bundleURL: item.url, frame: item.frame, window: item.window)
     }
   }
 }
 
 enum DockReader {
+  /// The real Dock's running apps, numbered. The shortcuts use
+  /// `DockModel.runningApps()` instead, which counts window icons too.
   static func runningAppItems() -> [DockApp] {
     snapshot()?.runningApps ?? []
   }

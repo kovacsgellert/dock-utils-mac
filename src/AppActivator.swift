@@ -12,7 +12,7 @@ enum AppActivator {
   /// Single-window apps keep the old toggle: frontmost -> hide.
   static func activate(_ dockApp: DockApp) -> Bool {
     // A window icon brings its own window forward.
-    if WindowIcons.shared.focus(helperID: dockApp.bundleIdentifier) { return true }
+    if let window = dockApp.window { return WindowIcons.shared.focus(window: window) }
     let running = NSWorkspace.shared.runningApplications
     // Rotations of apps that have quit hold stale windows: drop them.
     let pids = Set(running.map(\.processIdentifier))

@@ -1,6 +1,7 @@
 import Cocoa
 
-/// Dock clones: one clone of the system Dock per other display, kept in sync
+/// Dock clones: one clone of the system Dock per other display (every
+/// display while they replace the Dock, see DockReplacement), kept in sync
 /// with the Dock, its settings and the display arrangement. Off unless
 /// `dock_clones` is set; idle (no AX reads, no window watching) while off.
 extension Notification.Name {
@@ -22,15 +23,23 @@ final class DockClones {
   private var dockScreenID: CGDirectDisplayID?
   /// Displays showing a full-screen app, as of the last rebuild.
   private var fullscreenKey: Set<CGDirectDisplayID> = []
+  /// The Dock is hidden and a clone stands in for it on its display too.
+  private var replacing = false
   private let guardian = WindowGuard()
-  private var pendingHide: [CGDirectDisplayID: DispatchWorkItem] = [:]
+  /// Reveal or hide waiting on the pointer, per display.
+  private var pendingSlide: [CGDirectDisplayID: DispatchWorkItem] = [:]
+  /// Clones that hide until the pointer reaches their edge: all of them
+  /// with the Dock set to auto-hide, else those over a full-screen app.
+  private var autohiding: Set<CGDirectDisplayID> = []
+  /// Clones the pointer is over.
+  private var pointerInside: Set<CGDirectDisplayID> = []
   private var lastIconsKey: [String] = []
 
   func start() {
     refresh(force: true)
     // Dock and settings changes arrive through DockModel, which also polls
     // for the changes that send no event.
-    for name in [Notification.Name.dockSnapshotUpdated, .fullscreenDisplaysChanged] {
+    for name in [Notification.Name.dockSnapshotUpdated, .fullscreenDisplaysChanged, .dockReplacementChanged] {
       NotificationCenter.default.observeOnMain(name) { [weak self] _ in self?.refresh() }
     }
     // The clones look like the real Dock, which follows the system's
@@ -51,12 +60,19 @@ final class DockClones {
       return
     }
     guard let fresh = DockModel.shared.snapshot else { return }
-    let freshPrefs = DockPrefs.read()
+    var freshPrefs = DockPrefs.read()
+    let freshReplacing = DockReplacement.shared.isReplacing
+    // Hiding the Dock turns its auto-hide on: the clones keep the user's own.
+    if let original = DockReplacement.shared.original {
+      freshPrefs.autohide = original.autohide ?? false
+      freshPrefs.revealDelay = DockPrefs.revealDelay(original.autohideDelay)
+    }
     let freshScreens = NSScreen.screens.map { "\($0.displayUUID ?? "?") \($0.frame)" }
     let freshDockScreen = Self.screenID(containing: Coords.flip(fresh.frame))
     let freshFullscreen = FullscreenSpaces.shared.displays
     let changed = force || fresh != snapshot || freshPrefs != prefs || freshConfig != config
       || freshScreens != screensKey || freshDockScreen != dockScreenID || freshFullscreen != fullscreenKey
+      || freshReplacing != replacing
     snapshot = fresh
     guard changed else { return }
     prefs = freshPrefs
@@ -64,15 +80,18 @@ final class DockClones {
     screensKey = freshScreens
     dockScreenID = freshDockScreen
     fullscreenKey = freshFullscreen
+    replacing = freshReplacing
     rebuild()
   }
 
   private func rebuild() {
     var keep: Set<CGDirectDisplayID> = []
+    autohiding = []
     for screen in NSScreen.screens {
-      // The real Dock hides under a full-screen app; so does the clone, and
-      // it comes back once its display no longer shows a full-screen app.
-      guard let id = screen.displayID, id != dockScreenID, !fullscreenKey.contains(id) else { continue }
+      guard let id = screen.displayID, replacing || id != dockScreenID else { continue }
+      // Over a full-screen app the real Dock hides until the pointer
+      // reaches the edge; so does the clone.
+      if prefs.autohide || fullscreenKey.contains(id) { autohiding.insert(id) }
       // Displays seen before get their remembered placement back.
       let placement = screen.displayUUID.flatMap { config.cloneDisplays[$0]?.placement } ?? .followDock
       let edge: DockEdge?, align: CloneAlign
@@ -97,14 +116,17 @@ final class DockClones {
         panel.onDrop = { [weak self] urls, item in self?.drop(urls, on: item) }
         panels[id] = panel
       }
-      panels[id]?.setRevealed(!prefs.autohide, animated: false)
+      // Not hidden from under the pointer: rebuilds come with any Dock change.
+      panels[id]?.setRevealed(!autohiding.contains(id) || pointerInside.contains(id), animated: false)
     }
     for (id, panel) in panels where !keep.contains(id) {
       panel.close()
       panels[id] = nil
+      pointerInside.remove(id)
+      pendingSlide.removeValue(forKey: id)?.cancel()
     }
     // Auto-hidden Docks don't reserve space, same as the real one.
-    let reserved = prefs.autohide ? [] : panels.values.map { (edge: $0.layout.edge, rect: $0.layout.reserved) }
+    let reserved = panels.filter { !autohiding.contains($0.key) }.values.map { (edge: $0.layout.edge, rect: $0.layout.reserved) }
     guardian.setReserved(config.dockClonesKeepWindowsClear ? reserved : [])
     iconsMayHaveMoved()
   }
@@ -112,12 +134,12 @@ final class DockClones {
   /// Where an app's icon sits on each visible clone (Cocoa coordinates),
   /// so shortcut badges can be drawn there too. Matched by bundle path,
   /// like the real Dock's own badges.
-  func icons(of url: URL?, title: String) -> [(frame: CGRect, edge: DockEdge, dock: CGRect)] {
+  func icons(of app: DockApp) -> [(frame: CGRect, edge: DockEdge, dock: CGRect)] {
     var out: [(frame: CGRect, edge: DockEdge, dock: CGRect)] = []
     for panel in panels.values where panel.isRevealed {
       let layout = panel.layout
-      for (item, slot) in zip(snapshot.items, layout.itemRects) where item.kind == .app {
-        guard url.map({ $0.path == item.url?.path }) ?? (item.title == title) else { continue }
+      for (item, slot) in zip(snapshot.items, layout.itemRects) where item.kind == .app && item.window == app.window {
+        guard app.bundleURL.map({ $0.path == item.url?.path }) ?? (item.title == app.title) else { continue }
         let slot = slot.offsetBy(dx: layout.frame.minX, dy: layout.frame.minY)
         let icon = CGRect(x: slot.midX - layout.tile / 2, y: slot.midY - layout.tile / 2, width: layout.tile, height: layout.tile)
         out.append((icon, layout.edge, layout.frame))
@@ -140,6 +162,9 @@ final class DockClones {
   private func removeAll() {
     for panel in panels.values { panel.close() }
     panels.removeAll()
+    pointerInside.removeAll()
+    for work in pendingSlide.values { work.cancel() }
+    pendingSlide.removeAll()
     guardian.setReserved([])
     // Rebuild from scratch when switched back on.
     snapshot = DockSnapshot()
@@ -149,6 +174,10 @@ final class DockClones {
   private func click(_ item: DockItem) {
     switch item.kind {
     case .app:
+      if let window = item.window {
+        WindowIcons.shared.focus(window: window)
+        break
+      }
       // Pressing the real Dock item behaves exactly like a Dock click
       // (launch, activate, un-minimize, bounce).
       if let el = item.element, AXUIElementPerformAction(el, kAXPressAction as CFString) == .success { break }
@@ -170,7 +199,7 @@ final class DockClones {
   /// Show All Windows, Hide and Quit (Option: Hide Others, Force Quit).
   /// Settings on the separator.
   private func menu(for item: DockItem) -> NSMenu? {
-    if item.kind == .app, let windowIcon = WindowIcons.shared.cloneMenu(for: item.url) { return windowIcon }
+    if let windowIcon = WindowIcons.shared.cloneMenu(for: item) { return windowIcon }
     let menu = NSMenu()
     func add(_ title: String, _ action: @escaping () -> Void) {
       menu.addItem(ActionMenuItem(title, action))
@@ -272,23 +301,22 @@ final class DockClones {
     }
   }
 
-  /// Auto-hide: reveal when the pointer reaches the clone (only its 1 pt
-  /// sliver at the screen edge is on screen while hidden), hide shortly
-  /// after it leaves.
+  /// Auto-hide: reveal once the pointer has rested on the clone (only its
+  /// 1 pt sliver at the screen edge is on screen while hidden) for the
+  /// Dock's reveal delay, hide shortly after it leaves.
   private func pointer(inside: Bool, id: CGDirectDisplayID) {
-    guard prefs.autohide, let panel = panels[id] else { return }
-    pendingHide.removeValue(forKey: id)?.cancel()
-    if inside {
-      panel.setRevealed(true)
-      iconsMayHaveMoved()
-    } else {
-      let work = DispatchWorkItem { [weak self, weak panel] in
-        panel?.setRevealed(false)
-        self?.iconsMayHaveMoved()
-      }
-      pendingHide[id] = work
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    if inside { pointerInside.insert(id) } else { pointerInside.remove(id) }
+    guard autohiding.contains(id), let panel = panels[id] else { return }
+    pendingSlide.removeValue(forKey: id)?.cancel()
+    guard inside != panel.isRevealed else { return }
+    let work = DispatchWorkItem { [weak self, weak panel] in
+      guard let self, let panel else { return }
+      self.pendingSlide[id] = nil
+      panel.setRevealed(inside)
+      self.iconsMayHaveMoved()
     }
+    pendingSlide[id] = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + (inside ? prefs.revealDelay : 0.4), execute: work)
   }
 
   /// The display the real Dock is on.

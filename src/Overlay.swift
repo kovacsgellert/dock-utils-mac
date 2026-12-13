@@ -85,7 +85,8 @@ final class OverlayManager {
     let apps = apps.filter { $0.index <= 10 }
     let dark = AppAppearance.isDark
     let diameter = style == .hold ? Self.holdSize : Self.persistentSize
-    let icons = apps.map { (app: $0, icon: Coords.flip($0.frame)) }
+    // Window icons are only on the clones.
+    let icons = apps.filter { $0.window == nil }.map { (app: $0, icon: Coords.flip($0.frame)) }
     // The real Dock's display, which needn't be the main one. Badges go on
     // the side of its edge facing the screen center.
     let dockRect = icons.map(\.icon).reduce(CGRect.null) { $0.union($1) }
@@ -101,10 +102,18 @@ final class OverlayManager {
     case .right: visible.maxX < screen.frame.maxX ? visible.maxX : nil
     case .bottom: nil
     }
-    // Same numbers on the Dock clones on other displays.
-    var targets = icons.map { (app: $0.app, icon: $0.icon, edge: edge, dockInner: dockInner) }
+    // None on a Dock the clones replace (it's hidden), nor over a
+    // full-screen app, where the real Dock hides.
+    let fullscreen = NSScreen.screens.filter(FullscreenSpaces.shared.contains)
+    var targets = DockReplacement.shared.isReplacing ? []
+      : icons.map { (app: $0.app, icon: $0.icon, edge: edge, dockInner: dockInner) }
+    targets.removeAll { target in
+      fullscreen.contains { $0.frame.contains(CGPoint(x: target.icon.midX, y: target.icon.midY)) }
+    }
+    // Same numbers on the Dock clones that are showing (over a full-screen
+    // app too, once revealed).
     for app in apps {
-      for clone in DockClones.shared.icons(of: app.bundleURL, title: app.title) {
+      for clone in DockClones.shared.icons(of: app) {
         let inner = switch clone.edge {
         case .bottom: clone.dock.maxY
         case .left: clone.dock.maxX
@@ -112,12 +121,6 @@ final class OverlayManager {
         }
         targets.append((app, clone.frame, clone.edge, inner))
       }
-    }
-    // Not over a full-screen app: the real Dock hides there, and the clone
-    // on such a display is gone.
-    let fullscreen = NSScreen.screens.filter(FullscreenSpaces.shared.contains)
-    targets.removeAll { target in
-      fullscreen.contains { $0.frame.contains(CGPoint(x: target.icon.midX, y: target.icon.midY)) }
     }
 
     for (i, (app, icon, edge, dockInner)) in targets.enumerated() {

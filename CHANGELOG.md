@@ -1,5 +1,53 @@
 # Changelog
 
+## 2.5.0
+
+### New
+
+- Dock clones: replace the macOS Dock. Settings → Dock Clones →
+  Replace the macOS Dock hides the real Dock and puts a clone on its
+  display too. The Dock comes back, with its settings as they were, when
+  you turn this off, choose Bring Back the macOS Dock in the menu-bar
+  menu, press Command+Option+D or quit DockUtils, and by itself if
+  DockUtils crashes. `dock-utils --restore-dock` brings it back from the
+  command line. Stored in config.yml as `dock_clones_replace_dock`.
+  Finder shows on the clones only while it has a window open
+
+### Changed
+
+- Window icons are now on the Dock clones only, right next to their
+  app's icon (they used to sit after the Dock's kept apps), labeled by
+  their window's title. Their shortcut numbers follow the clones'
+  order. The real Dock no longer shows them: no more helper apps in the
+  Dock, Command+Tab or Application Support. Remove from Dock replaces
+  quitting a window's icon
+- DockUtils quits cleanly on SIGTERM, SIGINT and SIGHUP (e.g. Ctrl+C
+  on `--daemon`)
+- Dock clones stay over full-screen apps, hidden until the pointer rests
+  at their edge, as the Dock does there, instead of disappearing
+- Auto-hidden Dock clones wait for the Dock's own reveal delay
+  (`autohide-delay`) before sliding out, instead of popping out at the
+  slightest touch of the edge
+- Settings: ⌘W closes the window, ⌘Q quits and ⌘, opens it while it's
+  open, text fields take the usual editing shortcuts, and the window
+  opens where you last left it instead of centered
+- The menu-bar menu reads Settings… ⌘, and Quit DockUtils ⌘Q
+- config.yml accepts quoted values (`appearance: "dark"`)
+- Keep windows clear of the clones: a window a shortcut or window
+  manager puts under a clone is pulled back at once, instead of 0.15 s
+  after its last move or resize, so it barely shows there
+
+### Fixed
+
+- An auto-hidden Dock clone no longer slides away from under the
+  pointer when an app launches or quits or a badge changes
+- A Dock clone's hover label no longer stays stuck on screen when the
+  Dock changes while the pointer is over an item; clones update their
+  icons in place instead of being rebuilt on every launch, quit and
+  unread count
+- Control+Option badges no longer stay on screen when the release is
+  missed (e.g. typing in a password field)
+
 ## 2.4.0
 
 ### New

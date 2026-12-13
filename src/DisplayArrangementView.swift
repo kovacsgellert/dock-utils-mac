@@ -5,7 +5,7 @@ import Cocoa
 /// where it goes. Clicking near a display's bottom, left or right edge puts
 /// the clone there, at the nearer end or centered; clicking the middle
 /// offers Follow the Dock and Off. The real Dock's display is drawn with
-/// the Dock and can't be edited.
+/// the Dock and can't be edited, unless the clones replace the Dock.
 final class DisplayArrangementView: NSView {
   struct Display: Equatable {
     let uuid: String?
@@ -60,7 +60,8 @@ final class DisplayArrangementView: NSView {
   func reload() {
     let snapshot = DockModel.shared.snapshot ?? DockReader.snapshot()
     let freshDock = snapshot.map { Coords.flip($0.frame) }
-    let dockID = freshDock.flatMap { NSScreen.containing($0)?.displayID }
+    // A hidden Dock has a clone in its place, placed like any other.
+    let dockID = DockReplacement.shared.isReplacing ? nil : freshDock.flatMap { NSScreen.containing($0)?.displayID }
     let fresh = NSScreen.screens.map { screen in
       let uuid = screen.displayUUID
       return Display(

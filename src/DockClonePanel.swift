@@ -7,6 +7,8 @@ final class DockClonePanel {
   private(set) var isRevealed = true
   private let panel: NSPanel
   private let bubble = TitleBubble()
+  /// Index-aligned with the items (separators included).
+  private var itemViews: [NSView] = []
   private let onClick: (DockItem) -> Void
   /// Pointer entered (true) or left (false) the clone.
   var onPointer: ((Bool) -> Void)?
@@ -32,44 +34,73 @@ final class DockClonePanel {
     panel.hasShadow = false
     panel.hidesOnDeactivate = false
     panel.becomesKeyOnlyIfNeeded = true
-    // Every Space, but not full-screen Spaces (the real Dock hides there too).
-    panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+    // Every Space, full-screen ones included (auto-hidden there, like the
+    // real Dock; see DockClones), and left in place by Mission Control.
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     updateAppearance()
     update(layout: layout, items: items)
     panel.orderFrontRegardless()
   }
 
+  /// Same items in the same places (only running state, badges, titles
+  /// or Dock elements changed, as with every launch, quit and unread
+  /// count): the views are updated in place, so hover, presses and an open
+  /// menu carry on. Anything else builds the clone anew.
   func update(layout: DockCloneLayout, items: [DockItem]) {
+    let sameSlots = layout == self.layout && itemViews.count == items.count
+      && zip(itemViews, items).allSatisfy { view, item in
+        if let view = view as? DockItemView { return view.item.sameSlot(as: item) }
+        return item.kind == .separator
+      }
     self.layout = layout
+    if sameSlots, panel.contentView != nil {
+      for (view, item) in zip(itemViews, items) { (view as? DockItemView)?.item = item }
+      return
+    }
+    // Its item view is about to go, and with it the pointer-left event.
+    bubble.hide()
     let root = PointerView(frame: CGRect(origin: .zero, size: layout.frame.size))
     root.onPointer = { [weak self] inside in self?.onPointer?(inside) }
     root.addSubview(Self.background(size: layout.frame.size, tile: layout.tile))
-    for (item, rect) in zip(items, layout.itemRects) where item.kind != .separator {
-      let view = DockItemView(frame: rect, item: item, layout: layout)
-      view.onClick = { [weak self] in self?.bubble.hide(); self?.onClick(item) }
-      view.onHover = { [weak self, weak view] inside in
-        guard let self, let view else { return }
-        inside ? self.bubble.show(item.title, over: self.screenRect(of: view), edge: layout.edge) : self.bubble.hide()
-      }
-      view.menuProvider = { [weak self] in
-        self?.bubble.hide()
-        return self?.menuFor?(item)
-      }
-      if item.kind == .app || item.kind == .trash {
-        view.onDrop = { [weak self] urls in self?.onDrop?(urls, item) }
-      }
-      root.addSubview(view)
+    itemViews = zip(items, layout.itemRects).map { item, rect in
+      item.kind == .separator ? separatorView(item, frame: rect) : itemView(item, frame: rect)
     }
-    for (item, rect) in zip(items, layout.itemRects) where item.kind == .separator {
-      let view = SeparatorView(frame: rect, edge: layout.edge, tile: layout.tile)
-      view.menuProvider = { [weak self] in
-        self?.bubble.hide()
-        return self?.menuFor?(item)
-      }
+    // Separators under the items, whose badges may overlap them.
+    for view in itemViews.sorted(by: { ($0 is SeparatorView ? 0 : 1) < ($1 is SeparatorView ? 0 : 1) }) {
       root.addSubview(view)
     }
     panel.contentView = root
     panel.setFrame(isRevealed ? layout.frame : layout.hiddenFrame, display: true)
+  }
+
+  /// The view's handlers read its current item: it changes in place.
+  private func itemView(_ item: DockItem, frame: CGRect) -> DockItemView {
+    let view = DockItemView(frame: frame, item: item, layout: layout)
+    view.onClick = { [weak self, unowned view] in
+      self?.bubble.hide()
+      self?.onClick(view.item)
+    }
+    view.onHover = { [weak self, unowned view] inside in
+      guard let self else { return }
+      inside ? self.bubble.show(view.item.title, over: self.screenRect(of: view), edge: self.layout.edge) : self.bubble.hide()
+    }
+    view.menuProvider = { [weak self, unowned view] in
+      self?.bubble.hide()
+      return self?.menuFor?(view.item)
+    }
+    if item.kind == .app || item.kind == .trash {
+      view.onDrop = { [weak self, unowned view] urls in self?.onDrop?(urls, view.item) }
+    }
+    return view
+  }
+
+  private func separatorView(_ item: DockItem, frame: CGRect) -> SeparatorView {
+    let view = SeparatorView(frame: frame, edge: layout.edge, tile: layout.tile)
+    view.menuProvider = { [weak self] in
+      self?.bubble.hide()
+      return self?.menuFor?(item)
+    }
+    return view
   }
 
   func setRevealed(_ revealed: Bool, animated: Bool = true) {
@@ -150,7 +181,9 @@ private final class DockItemView: NSView {
   var onDrop: (([URL]) -> Void)? {
     didSet { onDrop == nil ? unregisterDraggedTypes() : registerForDraggedTypes([.fileURL]) }
   }
-  private let item: DockItem
+  var item: DockItem {
+    didSet { if !item.sameLook(as: oldValue) { needsDisplay = true } }
+  }
   private let edge: DockEdge
   private let tile: CGFloat
   private var pressed = false { didSet { needsDisplay = true } }
