@@ -37,14 +37,60 @@ final class DockModel {
     NotificationCenter.default.post(name: .dockSnapshotUpdated, object: nil)
   }
 
-  /// The Dock read now, with the window icons the clones add.
+  /// The Dock read now, as the clones show it: with their window icons,
+  /// and, while they replace the Dock, without Finder unless it has a
+  /// window open.
   static func read() -> DockSnapshot? {
-    DockReader.snapshot().map(WindowIcons.shared.withWindowIcons)
+    guard var snapshot = DockReader.snapshot().map(WindowIcons.shared.withWindowIcons) else { return nil }
+    if DockReplacement.shared.isReplacing, !Finder.hasWindows() {
+      snapshot = snapshot.withoutFinder()
+    }
+    return snapshot
   }
 
   /// Running apps numbered for the shortcuts, read now: in the clones'
   /// order, window icons included.
   static func runningApps() -> [DockApp] {
     read()?.runningApps ?? []
+  }
+}
+
+/// Finder is always running, so the Dock always shows it; on clones that
+/// replace the Dock it only shows while it has a window open.
+enum Finder {
+  static let bundleID = "com.apple.finder"
+
+  /// Any Finder window open, on any Space or minimized. Finder's own
+  /// helper windows (the desktop, strips the height of the menu bar, a
+  /// small offscreen one) aren't at the normal window level or are tiny.
+  static func hasWindows() -> Bool {
+    guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.processIdentifier,
+          let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]
+    else { return false }
+    return list.contains { info in
+      guard (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+            (info[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+            let bounds = info[kCGWindowBounds as String] as? [String: Any],
+            let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+      else { return false }
+      return frame.width >= 100 && frame.height >= 100
+    }
+  }
+}
+
+extension DockSnapshot {
+  /// Without Finder's item (its window icons stay: each stands for an
+  /// open window), and without a separator that leaves leading.
+  func withoutFinder() -> DockSnapshot {
+    var out = self
+    out.items = []
+    for item in items {
+      if item.kind == .app, item.window == nil, item.url?.lastPathComponent == "Finder.app",
+         item.url?.path.hasPrefix("/System/") == true { continue }
+      if item.kind == .separator, out.items.last.map({ $0.kind == .separator }) ?? true { continue }
+      out.items.append(item)
+    }
+    if out.items.last?.kind == .separator { out.items.removeLast() }
+    return out
   }
 }

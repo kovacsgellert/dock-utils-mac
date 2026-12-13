@@ -66,7 +66,7 @@ Limitations: minimized windows aren't mirrored, folders don't pop up as stacks (
 
 Optional, off by default: **Settings → Dock Clones → Replace the macOS Dock** (or `dock_clones_replace_dock: true`, with `dock_clones: true`) hides the real Dock and puts a clone on its display as well, placed like the others (Settings → Dock Clones → Position).
 
-The Dock is hidden the usual way, not stopped: auto-hide on, with a 1000-second delay before it shows (`autohide` and `autohide-delay` in `com.apple.dock`), then the Dock is restarted. It keeps running, so Mission Control, Spaces, Command+Tab and the clones' clicks work as before. The clones auto-hide if your Dock did before it was hidden.
+The Dock is hidden the usual way, not stopped: auto-hide on, with a 1000-second delay before it shows (`autohide` and `autohide-delay` in `com.apple.dock`), then the Dock is restarted. It keeps running, so Mission Control, Spaces, Command+Tab and the clones' clicks work as before. The clones auto-hide if your Dock did before it was hidden. Finder, which is always running, shows on the clones only while it has a window open (on any Space, or minimized), and the shortcut numbers skip it otherwise.
 
 Before changing those two settings DockUtils saves their old values to `~/Library/Application Support/DockUtils/dock-backup.plist`, and it puts them back (and restarts the Dock) when:
 

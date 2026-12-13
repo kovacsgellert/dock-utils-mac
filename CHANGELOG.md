@@ -10,7 +10,8 @@
   you turn this off, choose Bring Back the macOS Dock in the menu-bar
   menu, press Command+Option+D or quit DockUtils, and by itself if
   DockUtils crashes. `dock-utils --restore-dock` brings it back from the
-  command line. Stored in config.yml as `dock_clones_replace_dock`
+  command line. Stored in config.yml as `dock_clones_replace_dock`.
+  Finder shows on the clones only while it has a window open
 
 ### Changed
 
