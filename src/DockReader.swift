@@ -36,6 +36,16 @@ struct DockItem: Equatable {
   /// are only on the clones.
   var window: CGWindowID?
 
+  /// Shown in the same place on a clone: the same app, folder or window.
+  func sameSlot(as other: DockItem) -> Bool {
+    kind == other.kind && url == other.url && window == other.window
+  }
+
+  /// Drawn the same on a clone.
+  func sameLook(as other: DockItem) -> Bool {
+    sameSlot(as: other) && isRunning == other.isRunning && badge == other.badge
+  }
+
   /// Frame and element are left out: the frame jitters while the Dock
   /// magnifies, and elements are recreated as the Dock changes.
   static func == (a: DockItem, b: DockItem) -> Bool {

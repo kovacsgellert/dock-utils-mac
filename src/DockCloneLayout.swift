@@ -4,7 +4,7 @@ import Cocoa
 /// global coordinates. Proportions follow the system Dock: a bar `tile + 2·pad`
 /// thick, flush with the screen edge, centered along it unless the display's
 /// placement puts it at one end.
-struct DockCloneLayout {
+struct DockCloneLayout: Equatable {
   let edge: DockEdge
   let tile: CGFloat
   /// Panel frame while shown.

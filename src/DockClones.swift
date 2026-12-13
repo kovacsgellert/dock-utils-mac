@@ -26,7 +26,13 @@ final class DockClones {
   /// The Dock is hidden and a clone stands in for it on its display too.
   private var replacing = false
   private let guardian = WindowGuard()
-  private var pendingHide: [CGDirectDisplayID: DispatchWorkItem] = [:]
+  /// Reveal or hide waiting on the pointer, per display.
+  private var pendingSlide: [CGDirectDisplayID: DispatchWorkItem] = [:]
+  /// Clones that hide until the pointer reaches their edge: all of them
+  /// with the Dock set to auto-hide, else those over a full-screen app.
+  private var autohiding: Set<CGDirectDisplayID> = []
+  /// Clones the pointer is over.
+  private var pointerInside: Set<CGDirectDisplayID> = []
   private var lastIconsKey: [String] = []
 
   func start() {
@@ -59,6 +65,7 @@ final class DockClones {
     // Hiding the Dock turns its auto-hide on: the clones keep the user's own.
     if let original = DockReplacement.shared.original {
       freshPrefs.autohide = original.autohide ?? false
+      freshPrefs.revealDelay = DockPrefs.revealDelay(original.autohideDelay)
     }
     let freshScreens = NSScreen.screens.map { "\($0.displayUUID ?? "?") \($0.frame)" }
     let freshDockScreen = Self.screenID(containing: Coords.flip(fresh.frame))
@@ -79,10 +86,12 @@ final class DockClones {
 
   private func rebuild() {
     var keep: Set<CGDirectDisplayID> = []
+    autohiding = []
     for screen in NSScreen.screens {
-      // The real Dock hides under a full-screen app; so does the clone, and
-      // it comes back once its display no longer shows a full-screen app.
-      guard let id = screen.displayID, replacing || id != dockScreenID, !fullscreenKey.contains(id) else { continue }
+      guard let id = screen.displayID, replacing || id != dockScreenID else { continue }
+      // Over a full-screen app the real Dock hides until the pointer
+      // reaches the edge; so does the clone.
+      if prefs.autohide || fullscreenKey.contains(id) { autohiding.insert(id) }
       // Displays seen before get their remembered placement back.
       let placement = screen.displayUUID.flatMap { config.cloneDisplays[$0]?.placement } ?? .followDock
       let edge: DockEdge?, align: CloneAlign
@@ -107,14 +116,17 @@ final class DockClones {
         panel.onDrop = { [weak self] urls, item in self?.drop(urls, on: item) }
         panels[id] = panel
       }
-      panels[id]?.setRevealed(!prefs.autohide, animated: false)
+      // Not hidden from under the pointer: rebuilds come with any Dock change.
+      panels[id]?.setRevealed(!autohiding.contains(id) || pointerInside.contains(id), animated: false)
     }
     for (id, panel) in panels where !keep.contains(id) {
       panel.close()
       panels[id] = nil
+      pointerInside.remove(id)
+      pendingSlide.removeValue(forKey: id)?.cancel()
     }
     // Auto-hidden Docks don't reserve space, same as the real one.
-    let reserved = prefs.autohide ? [] : panels.values.map { (edge: $0.layout.edge, rect: $0.layout.reserved) }
+    let reserved = panels.filter { !autohiding.contains($0.key) }.values.map { (edge: $0.layout.edge, rect: $0.layout.reserved) }
     guardian.setReserved(config.dockClonesKeepWindowsClear ? reserved : [])
     iconsMayHaveMoved()
   }
@@ -150,6 +162,9 @@ final class DockClones {
   private func removeAll() {
     for panel in panels.values { panel.close() }
     panels.removeAll()
+    pointerInside.removeAll()
+    for work in pendingSlide.values { work.cancel() }
+    pendingSlide.removeAll()
     guardian.setReserved([])
     // Rebuild from scratch when switched back on.
     snapshot = DockSnapshot()
@@ -286,23 +301,22 @@ final class DockClones {
     }
   }
 
-  /// Auto-hide: reveal when the pointer reaches the clone (only its 1 pt
-  /// sliver at the screen edge is on screen while hidden), hide shortly
-  /// after it leaves.
+  /// Auto-hide: reveal once the pointer has rested on the clone (only its
+  /// 1 pt sliver at the screen edge is on screen while hidden) for the
+  /// Dock's reveal delay, hide shortly after it leaves.
   private func pointer(inside: Bool, id: CGDirectDisplayID) {
-    guard prefs.autohide, let panel = panels[id] else { return }
-    pendingHide.removeValue(forKey: id)?.cancel()
-    if inside {
-      panel.setRevealed(true)
-      iconsMayHaveMoved()
-    } else {
-      let work = DispatchWorkItem { [weak self, weak panel] in
-        panel?.setRevealed(false)
-        self?.iconsMayHaveMoved()
-      }
-      pendingHide[id] = work
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    if inside { pointerInside.insert(id) } else { pointerInside.remove(id) }
+    guard autohiding.contains(id), let panel = panels[id] else { return }
+    pendingSlide.removeValue(forKey: id)?.cancel()
+    guard inside != panel.isRevealed else { return }
+    let work = DispatchWorkItem { [weak self, weak panel] in
+      guard let self, let panel else { return }
+      self.pendingSlide[id] = nil
+      panel.setRevealed(inside)
+      self.iconsMayHaveMoved()
     }
+    pendingSlide[id] = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + (inside ? prefs.revealDelay : 0.4), execute: work)
   }
 
   /// The display the real Dock is on.

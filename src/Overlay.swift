@@ -102,10 +102,16 @@ final class OverlayManager {
     case .right: visible.maxX < screen.frame.maxX ? visible.maxX : nil
     case .bottom: nil
     }
-    // Same numbers on the Dock clones on other displays. None on a Dock
-    // the clones replace: it's hidden.
+    // None on a Dock the clones replace (it's hidden), nor over a
+    // full-screen app, where the real Dock hides.
+    let fullscreen = NSScreen.screens.filter(FullscreenSpaces.shared.contains)
     var targets = DockReplacement.shared.isReplacing ? []
       : icons.map { (app: $0.app, icon: $0.icon, edge: edge, dockInner: dockInner) }
+    targets.removeAll { target in
+      fullscreen.contains { $0.frame.contains(CGPoint(x: target.icon.midX, y: target.icon.midY)) }
+    }
+    // Same numbers on the Dock clones that are showing (over a full-screen
+    // app too, once revealed).
     for app in apps {
       for clone in DockClones.shared.icons(of: app) {
         let inner = switch clone.edge {
@@ -115,12 +121,6 @@ final class OverlayManager {
         }
         targets.append((app, clone.frame, clone.edge, inner))
       }
-    }
-    // Not over a full-screen app: the real Dock hides there, and the clone
-    // on such a display is gone.
-    let fullscreen = NSScreen.screens.filter(FullscreenSpaces.shared.contains)
-    targets.removeAll { target in
-      fullscreen.contains { $0.frame.contains(CGPoint(x: target.icon.midX, y: target.icon.midY)) }
     }
 
     for (i, (app, icon, edge, dockInner)) in targets.enumerated() {
