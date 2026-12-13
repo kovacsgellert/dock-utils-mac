@@ -33,6 +33,9 @@ final class DockClones {
   private var autohiding: Set<CGDirectDisplayID> = []
   /// Clones the pointer is over.
   private var pointerInside: Set<CGDirectDisplayID> = []
+  /// The clone whose separator is being dragged: its icon size when the
+  /// drag began, and now.
+  private var resizing: (id: CGDirectDisplayID, start: CGFloat, size: CGFloat)?
   private var lastIconsKey: [String] = []
 
   func start() {
@@ -101,8 +104,15 @@ final class DockClones {
       case let .edge(e, a): (edge, align) = (e, a)
       }
       keep.insert(id)
+      // Its own icon size once resized; the Dock's otherwise.
+      var displayPrefs = prefs
+      if let resizing, resizing.id == id {
+        displayPrefs.tileSize = resizing.size
+      } else if let size = screen.displayUUID.flatMap({ config.cloneDisplays[$0]?.tileSize }) {
+        displayPrefs.tileSize = size
+      }
       let layout = DockCloneLayout(
-        items: snapshot.items, prefs: prefs, screen: screen.frame,
+        items: snapshot.items, prefs: displayPrefs, screen: screen.frame,
         edge: edge, align: align, top: screen.visibleFrame.maxY
       )
       if let panel = panels[id] {
@@ -112,7 +122,8 @@ final class DockClones {
           self?.click(item)
         }
         panel.onPointer = { [weak self] inside in self?.pointer(inside: inside, id: id) }
-        panel.menuFor = { [weak self] item in self?.menu(for: item) }
+        panel.menuFor = { [weak self] item in self?.menu(for: item, display: id) }
+        panel.onResize = { [weak self] phase in self?.resize(phase, display: id) }
         panel.onDrop = { [weak self] urls, item in self?.drop(urls, on: item) }
         panels[id] = panel
       }
@@ -125,6 +136,8 @@ final class DockClones {
       pointerInside.remove(id)
       pendingSlide.removeValue(forKey: id)?.cancel()
     }
+    // Windows and badges catch up once a resize is let go.
+    guard resizing == nil else { return }
     // Auto-hidden Docks don't reserve space, same as the real one.
     let reserved = panels.filter { !autohiding.contains($0.key) }.values.map { (edge: $0.layout.edge, rect: $0.layout.reserved) }
     guardian.setReserved(config.dockClonesKeepWindowsClear ? reserved : [])
@@ -202,7 +215,39 @@ final class DockClones {
   /// The right-click menu, after the Dock's: an app's windows, Options,
   /// Show All Windows, Hide and Quit (Option: Hide Others, Force Quit).
   /// Settings on the separator.
-  private func menu(for item: DockItem) -> NSMenu? {
+  /// A drag on a clone's separator: resize it live, remember the size
+  /// for its display once let go.
+  private func resize(_ phase: CloneResize, display id: CGDirectDisplayID) {
+    switch phase {
+    case .began:
+      guard let tile = panels[id]?.layout.tile else { return }
+      resizing = (id, tile, tile)
+    case let .changed(scale):
+      guard let current = resizing, current.id == id else { return }
+      let size = (current.start * scale).rounded().clamped(CloneDisplay.tileRange.lowerBound, CloneDisplay.tileRange.upperBound)
+      guard size != current.size else { return }
+      resizing?.size = size
+      rebuild()
+    case .ended:
+      guard let done = resizing, done.id == id else { return }
+      resizing = nil
+      guard done.size != done.start, let screen = NSScreen.screens.first(where: { $0.displayID == id }),
+            let uuid = screen.displayUUID else { return rebuild() }
+      setTileSize(done.size, uuid: uuid, name: screen.localizedName)
+    }
+  }
+
+  /// Saves a display's icon size (nil: the Dock's again).
+  private func setTileSize(_ size: CGFloat?, uuid: String, name: String) {
+    var display = AppConfig.shared.cloneDisplays[uuid] ?? CloneDisplay(placement: .followDock)
+    display.name = name
+    display.tileSize = size
+    AppConfig.shared.cloneDisplays[uuid] = display.isDefault ? nil : display
+    AppConfig.shared.save()
+    NotificationCenter.default.post(name: .appConfigChanged, object: nil)
+  }
+
+  private func menu(for item: DockItem, display id: CGDirectDisplayID) -> NSMenu? {
     if let windowIcon = WindowIcons.shared.cloneMenu(for: item) { return windowIcon }
     let menu = NSMenu()
     func add(_ title: String, _ action: @escaping () -> Void) {
@@ -271,6 +316,12 @@ final class DockClones {
       }
       add("Widget Settings…") { SettingsWindowController.shared.show(tab: "Widgets") }
     case .separator:
+      // Resized by dragging the separator: back to the Dock's size.
+      if let screen = NSScreen.screens.first(where: { $0.displayID == id }), let uuid = screen.displayUUID,
+         config.cloneDisplays[uuid]?.tileSize != nil {
+        add("Use the Dock's Icon Size") { [weak self] in self?.setTileSize(nil, uuid: uuid, name: screen.localizedName) }
+        menu.addItem(.separator())
+      }
       add("DockUtils Settings…") { SettingsWindowController.shared.show() }
       add("Widget Settings…") { SettingsWindowController.shared.show(tab: "Widgets") }
       add("Dock Settings…") {

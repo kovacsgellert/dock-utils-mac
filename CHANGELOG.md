@@ -11,6 +11,11 @@
   click them to open Clock or Calendar, hover for the full date. Stored in
   config.yml as `dock_clones_widgets`; by default the clones show the
   Dock's folders and Trash, as before
+- Dock clones: resize each clone on its own by dragging its separator,
+  as on the Dock. Each display remembers its icon size (stored in
+  config.yml after its placement: `bottom-end, size 40`); right-click
+  the separator and choose Use the Dock's Icon Size to follow the Dock
+  again
 
 ### Changed
 

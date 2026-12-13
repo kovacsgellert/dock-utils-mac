@@ -16,6 +16,8 @@ final class DisplayArrangementView: NSView {
     let top: CGFloat
     let hasDock: Bool
     let placement: ClonePlacement
+    /// Resized by dragging its clone's separator; nil: the Dock's size.
+    let tileSize: CGFloat?
   }
 
   /// A spot a click would put the clone.
@@ -67,7 +69,8 @@ final class DisplayArrangementView: NSView {
       return Display(
         uuid: uuid, name: screen.localizedName, frame: screen.frame, top: screen.visibleFrame.maxY,
         hasDock: dockID != nil && screen.displayID == dockID,
-        placement: uuid.flatMap { AppConfig.shared.cloneDisplays[$0]?.placement } ?? .followDock
+        placement: uuid.flatMap { AppConfig.shared.cloneDisplays[$0]?.placement } ?? .followDock,
+        tileSize: uuid.flatMap { AppConfig.shared.cloneDisplays[$0]?.tileSize }
       )
     }
     show(fresh, dockFrame: freshDock, items: snapshot?.items ?? [], prefs: DockPrefs.read())
@@ -106,7 +109,9 @@ final class DisplayArrangementView: NSView {
   /// Where the clone would sit on a display for a placement, in global
   /// coordinates: the real layout, so its length matches the Dock's.
   private func cloneFrame(on display: Display, edge: DockEdge, align: CloneAlign) -> CGRect {
-    DockCloneLayout(items: items, prefs: prefs, screen: display.frame, edge: edge, align: align, top: display.top).frame
+    var prefs = prefs
+    if let size = display.tileSize { prefs.tileSize = size }
+    return DockCloneLayout(items: items, prefs: prefs, screen: display.frame, edge: edge, align: align, top: display.top).frame
   }
 
   /// A bar in the view: at least a few points thick and long so it reads
@@ -187,6 +192,7 @@ final class DisplayArrangementView: NSView {
         subtitle = "Dock"
       } else {
         subtitle = Self.describe(display.placement)
+          + (display.tileSize.map { display.placement == .off ? "" : " · \(Int($0)) pt" } ?? "")
       }
       drawLabels(display.name, subtitle, in: r, alpha: alpha * (display.placement == .off && !display.hasDock ? 0.6 : 1))
     }

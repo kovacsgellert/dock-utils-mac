@@ -173,7 +173,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
       ]),
       section(title: "Position", rows: [
         (nil, arrangement),
-        (nil, hint("Click near a display's bottom, left or right edge to put its clone there: toward either end, or centered. Click the middle of a display to make it follow the Dock or turn its clone off. Each display remembers its choice.", width: DisplayArrangementView.size.width)),
+        (nil, hint("Click near a display's bottom, left or right edge to put its clone there: toward either end, or centered. Click the middle of a display to make it follow the Dock or turn its clone off. Drag a clone's separator to resize it. Each display remembers its choices.", width: DisplayArrangementView.size.width)),
       ]),
     ]
   }
@@ -656,11 +656,9 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   /// Following the Dock is what unknown displays get, so it's stored as
   /// forgetting the display.
   private func placementChosen(uuid: String, name: String, placement: ClonePlacement) {
-    if placement == .followDock {
-      AppConfig.shared.cloneDisplays[uuid] = nil
-    } else {
-      AppConfig.shared.cloneDisplays[uuid] = CloneDisplay(placement: placement, name: name)
-    }
+    // A resized clone keeps its size wherever it goes.
+    let display = CloneDisplay(placement: placement, name: name, tileSize: AppConfig.shared.cloneDisplays[uuid]?.tileSize)
+    AppConfig.shared.cloneDisplays[uuid] = display.isDefault ? nil : display
     AppConfig.shared.save()
     NotificationCenter.default.post(name: .appConfigChanged, object: nil)
   }

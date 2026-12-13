@@ -16,6 +16,8 @@ final class DockClonePanel {
   var menuFor: ((DockItem) -> NSMenu?)?
   /// Files dropped on an app or the Trash.
   var onDrop: (([URL], DockItem) -> Void)?
+  /// The separator being dragged to resize the clone.
+  var onResize: ((CloneResize) -> Void)?
 
   init(layout: DockCloneLayout, items: [DockItem], onClick: @escaping (DockItem) -> Void) {
     self.layout = layout
@@ -100,6 +102,7 @@ final class DockClonePanel {
 
   private func separatorView(_ item: DockItem, frame: CGRect) -> SeparatorView {
     let view = SeparatorView(frame: frame, edge: layout.edge, tile: layout.tile)
+    view.onResize = { [weak self] phase in self?.onResize?(phase) }
     view.menuProvider = { [weak self] in
       self?.bubble.hide()
       return self?.menuFor?(item)
@@ -342,8 +345,15 @@ final class ActionMenuItem: NSMenuItem {
   @objc private func run() { handler() }
 }
 
+/// A drag on a clone's separator, as on the Dock's: the pointer's
+/// distance from the screen edge over where it started.
+enum CloneResize {
+  case began, changed(scale: CGFloat), ended
+}
+
 private final class SeparatorView: NSView {
   var menuProvider: (() -> NSMenu?)?
+  var onResize: ((CloneResize) -> Void)?
   private let edge: DockEdge
   private let tile: CGFloat
 
@@ -351,7 +361,18 @@ private final class SeparatorView: NSView {
     self.edge = edge
     self.tile = tile
     super.init(frame: frame)
+    addTrackingArea(NSTrackingArea(
+      rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self
+    ))
   }
+
+  private var resizeCursor: NSCursor { edge == .bottom ? .resizeUpDown : .resizeLeftRight }
+
+  // The app is rarely active: set the cursor on every move, not through
+  // cursor rects, which only key windows get.
+  override func mouseEntered(with _: NSEvent) { resizeCursor.set() }
+  override func mouseMoved(with _: NSEvent) { resizeCursor.set() }
+  override func mouseExited(with _: NSEvent) { NSCursor.arrow.set() }
 
   @available(*, unavailable)
   required init?(coder _: NSCoder) { fatalError() }
@@ -365,8 +386,35 @@ private final class SeparatorView: NSView {
     line.fill()
   }
 
+  /// Tracks the drag here rather than in mouseDragged: the clone is rebuilt
+  /// at every new size, and this view with it.
   override func mouseDown(with event: NSEvent) {
-    if event.modifierFlags.contains(.control) { rightMouseDown(with: event) }
+    if event.modifierFlags.contains(.control) { return rightMouseDown(with: event) }
+    guard let onResize, let window else { return }
+    let frame = window.frame
+    let outer = switch edge {
+    case .bottom: frame.minY
+    case .left: frame.minX
+    case .right: frame.maxX
+    }
+    func distance() -> CGFloat {
+      let p = NSEvent.mouseLocation
+      return switch edge {
+      case .bottom: p.y - outer
+      case .left: p.x - outer
+      case .right: outer - p.x
+      }
+    }
+    // Not from right at the edge: a tiny start would make every move huge.
+    let start = max(distance(), (edge == .bottom ? bounds.height : bounds.width) * 0.25)
+    var began = false
+    while let next = NSApp.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: .distantFuture, inMode: .eventTracking, dequeue: true),
+          next.type == .leftMouseDragged {
+      if !began { began = true; onResize(.began) }
+      resizeCursor.set()
+      onResize(.changed(scale: max(distance(), 1) / start))
+    }
+    if began { onResize(.ended) }
   }
 
   override func rightMouseDown(with _: NSEvent) {

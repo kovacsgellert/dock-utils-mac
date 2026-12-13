@@ -153,11 +153,11 @@ struct AppConfig: Equatable {
     for entry in lines(text).compactMap(\.entry) where entry.key.hasPrefix(displayKeyPrefix) {
       let uuid = String(entry.key.dropFirst(displayKeyPrefix.count))
       guard !uuid.isEmpty, config.cloneDisplays[uuid] == nil else { continue }
-      guard let placement = ClonePlacement(configValue: unquoted(entry.value)) else {
+      guard let display = CloneDisplay(configValue: unquoted(entry.value), name: entry.comment ?? "") else {
         NSLog("DockUtils: ignoring invalid \(entry.key) in \(fileURL.path): \(entry.value)")
         continue
       }
-      config.cloneDisplays[uuid] = CloneDisplay(placement: placement, name: entry.comment ?? "")
+      config.cloneDisplays[uuid] = display
     }
     return (config, missingKeys)
   }
@@ -190,7 +190,7 @@ struct AppConfig: Equatable {
         let uuid = String(entry.key.dropFirst(Self.displayKeyPrefix.count))
         guard let display = cloneDisplays[uuid], !written.contains(entry.key) else { continue }
         written.insert(entry.key)
-        out.append(Self.splice(line, display.placement.configValue))
+        out.append(Self.splice(line, display.configValue))
         continue
       }
       guard let entry = line.entry, !written.contains(entry.key),
@@ -205,7 +205,7 @@ struct AppConfig: Equatable {
     }
     for (uuid, display) in cloneDisplays.sorted(by: { $0.key < $1.key })
     where !written.contains(Self.displayKeyPrefix + uuid) {
-      out.append("\(Self.displayKeyPrefix)\(uuid): \(display.placement.configValue)"
+      out.append("\(Self.displayKeyPrefix)\(uuid): \(display.configValue)"
         + (display.name.isEmpty ? "" : "  # \(display.name)"))
     }
     return out.joined(separator: "\n") + "\n"

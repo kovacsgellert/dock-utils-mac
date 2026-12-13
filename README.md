@@ -16,6 +16,7 @@ Small utilities for the macOS Dock: a keyboard app switcher, Dock clones for you
 **Dock clones** (off by default)
 - A clone of the Dock on every display the real Dock isn't on: same apps, folders and Trash in the same order, with running indicators, unread badges and hover labels. Matches the Dock's icon size, auto-hide and light/dark look.
 - **Position per display:** the bottom, left or right edge, centered or at either end, or no clone. Each display remembers its choice.
+- **Size per clone:** drag a clone's separator to resize its icons, as on the Dock. Each display remembers its size.
 - Clicking an item works like clicking it on the Dock. Right-click for the Dock's menu (the app's windows, Show in Finder, Show All Windows, Hide, Quit; Hide Others and Force Quit with Option). Drop files on an app or the Trash.
 - Number badges show on the clones too, so the shortcuts work from any display.
 - **Keep windows clear of the clones:** zoomed and tiled windows stop at a clone's edge, as at the real Dock.
@@ -54,6 +55,7 @@ Optional, off by default: **Settings → Dock Clones → Show Dock clones on oth
 - Same items in the same order (apps, separator, folders, Trash), with running indicators, badges (unread counts) and hover labels. Matches the Dock's icon size, auto-hide (and its delay, `autohide-delay`) and by default its position (bottom/left/right).
 - Over a full-screen app a clone hides and slides out when the pointer rests at its edge, as the Dock does there.
 - **Position per display:** Settings → Dock Clones shows your displays as they're arranged. Click near a display's bottom, left or right edge to put its clone there, at either end or centered; click the middle of a display to make it follow the Dock again or to turn its clone off. Each display remembers its choice (by display UUID), so it comes back when you reconnect that display. Displays you haven't set follow the Dock.
+- **Size per clone:** drag a clone's separator toward the screen's middle to make its icons bigger, or toward the edge to make them smaller, as on the Dock (16 to 128 pt). Each display remembers its size; right-click the separator and choose **Use the Dock's Icon Size** to follow the Dock again. Clones you haven't resized follow the Dock's icon size.
 - Clicking an app presses the real Dock item, so it launches, activates or un-minimizes exactly like a Dock click. Folders and Trash open in Finder.
 - Right-click (or Control-click) an app for a menu like the Dock's: its windows (pick one to bring it forward), Options → Show in Finder, Show All Windows, Hide/Show and Quit, with Hide Others and Force Quit while holding Option. Right-click the separator for DockUtils Settings or Dock Settings. Drop files on an app to open them with it, or on the Trash to move them there.
 - Light or dark like the real Dock: the clones follow the system appearance, not DockUtils' own Appearance setting.
@@ -179,7 +181,7 @@ window_icons_apps: com.microsoft.VSCode  # bundle ids, comma-separated: a clone 
 dock_clones_display_37d8832a-2d66-02ca-b9f7-8f30a301b230: left-start  # DELL U2720Q
 ```
 
-The `dock_clones_display_<uuid>` lines are the per-display clone positions, written by the settings window: `bottom`, `left` or `right`, optionally followed by `-start` or `-end` (the left or top end of the edge, or the right or bottom end), or `off`. Displays without a line follow the Dock. The comment names the display.
+The `dock_clones_display_<uuid>` lines are the per-display clone positions, written by the settings window: `bottom`, `left` or `right`, optionally followed by `-start` or `-end` (the left or top end of the edge, or the right or bottom end), `off`, or `follow` (the Dock's edge). A resized clone adds its icon size: `bottom-end, size 40`. Displays without a line follow the Dock in both. The comment names the display.
 
 The file is created on first launch (existing installs migrate their current settings into it). Hand edits apply as soon as the file is saved, no relaunch needed. Everything is also editable from the settings window (**General → Open config.yml** opens the file); changes made there update values in place and keep your comments.
 
