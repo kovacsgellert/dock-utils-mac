@@ -39,6 +39,9 @@ final class DockWatcher {
     NotificationCenter.default.observeOnMain(NSApplication.didChangeScreenParametersNotification) { [weak self] _ in
       self?.post()
     }
+    // NSWorkspace announces no launch for a restarted Dock: DockModel's
+    // reads (every second while needed) catch the new process instead.
+    NotificationCenter.default.observeOnMain(.dockSnapshotUpdated) { [weak self] _ in self?.observeDock() }
     let prefs = FileManager.default.homeDirectoryForCurrentUser
       .appendingPathComponent("Library/Preferences/com.apple.dock.plist")
     prefsWatcher = FileWatcher(prefs) { [weak self] in self?.post() }

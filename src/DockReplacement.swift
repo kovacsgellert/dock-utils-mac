@@ -81,6 +81,8 @@ final class DockReplacement {
   private var watchdogSources: [pid_t: DispatchSourceProcess] = [:]
   /// Since when the Dock couldn't be read (no clone to show) while hidden.
   private var unreadableSince: Date?
+  /// The Dock process last seen, to tell when it restarts.
+  private var dockPID: pid_t?
   private static let unreadableLimit: TimeInterval = 10
 
   private var isEnabled: Bool {
@@ -106,6 +108,8 @@ final class DockReplacement {
     for name in [Notification.Name.appConfigChanged, .accessibilityChanged, .dockChanged, .dockSnapshotUpdated] {
       NotificationCenter.default.observeOnMain(name) { [weak self] _ in self?.update() }
     }
+    dockPID = Self.currentDockPID()
+    if isReplacing { Self.releaseDockSpace() }
     update()
     if isReplacing { NotificationCenter.default.post(name: .dockReplacementChanged, object: nil) }
   }
@@ -116,6 +120,14 @@ final class DockReplacement {
   }
 
   private func update() {
+    // A new Dock process, whoever restarted it (DockUtils hiding it, a
+    // crash, killall): NSWorkspace announces no launch for the Dock, but
+    // this runs at least every second (see DockModel).
+    let pid = Self.currentDockPID()
+    if pid != dockPID {
+      dockPID = pid
+      if pid != nil, isReplacing { dockStarted() }
+    }
     // Turning the setting off ends an interruption.
     if !isEnabled, interruption != nil {
       interruption = nil
@@ -152,6 +164,34 @@ final class DockReplacement {
     Self.writePrefs(.hidden)
     Self.restartDock()
     NotificationCenter.default.post(name: .dockReplacementChanged, object: nil)
+  }
+
+  /// A Dock that starts auto-hidden never hands back the screen space the
+  /// one before it held (`visibleFrame` stays short by a whole Dock, so
+  /// windows stop well short of that edge) until it's told again that
+  /// auto-hide is on. Once it's had time to start, and again in case it
+  /// hadn't.
+  private static func currentDockPID() -> pid_t? {
+    NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
+  }
+
+  private func dockStarted() {
+    for delay in [1.0, 3.0] {
+      DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+        guard self?.isReplacing == true, Self.readPrefs().hidesDock else { return }
+        Self.releaseDockSpace()
+      }
+    }
+  }
+
+  /// Auto-hide on, as System Settings sets it: the Dock applies it live
+  /// and sets its reserved area to nothing. It's on already, so the
+  /// settings don't change.
+  nonisolated static func releaseDockSpace() {
+    guard let services = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_NOW),
+          let set = dlsym(services, "CoreDockSetAutoHideEnabled")
+    else { return }
+    unsafeBitCast(set, to: (@convention(c) (UInt8) -> Void).self)(1)
   }
 
   private func bringBack(because reason: String?) {
