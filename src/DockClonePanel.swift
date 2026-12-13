@@ -328,7 +328,7 @@ private final class DockItemView: NSView {
       NSColor.labelColor.withAlphaComponent(0.85).setFill()
       NSBezierPath(ovalIn: circle).fill()
       let text = NSAttributedString(string: "\(number)", attributes: [
-        .font: NSFont.monospacedDigitSystemFont(ofSize: (d * 0.62).rounded(), weight: .semibold),
+        .font: NSFont.monospacedDigitSystemFont(ofSize: (d * 0.64).rounded(), weight: .bold),
         .foregroundColor: NSColor.windowBackgroundColor,
       ])
       let size = text.size()

@@ -1,7 +1,7 @@
 import Cocoa
 
 private final class GlassBadgeView: NSVisualEffectView {
-  init(diameter: CGFloat, text: String, dark: Bool) {
+  init(diameter: CGFloat, text: String, dark: Bool, weight: NSFont.Weight = .semibold) {
     super.init(frame: CGRect(origin: .zero, size: CGSize(width: diameter, height: diameter)))
     // Dark: translucent-dark glass; light: frosted-light glass.
     material = dark ? .hudWindow : .popover
@@ -26,7 +26,7 @@ private final class GlassBadgeView: NSVisualEffectView {
     layer?.addSublayer(gloss)
 
     let label = NSTextField(labelWithString: text)
-    label.font = .systemFont(ofSize: (diameter * 0.53).rounded(), weight: .semibold)
+    label.font = .systemFont(ofSize: (diameter * 0.53).rounded(), weight: weight)
     label.textColor = dark ? .white : .black
     label.alignment = .center
     // Vertically true-center: NSTextField doesn't center text within an
@@ -130,7 +130,9 @@ final class OverlayManager {
       let panel = panels[i]
       panel.setFrame(CGRect(origin: origin, size: CGSize(width: diameter, height: diameter)), display: false)
       panel.hasShadow = style == .hold
-      panel.contentView = GlassBadgeView(diameter: diameter, text: "\(app.index % 10)", dark: dark)
+      // Always-visible ones are small: bolder, to read at a glance.
+      panel.contentView = GlassBadgeView(diameter: diameter, text: "\(app.index % 10)", dark: dark,
+                                         weight: style == .persistent ? .bold : .semibold)
       guard i >= shownCount else { continue }
       panel.alphaValue = 0
       panel.orderFrontRegardless()
