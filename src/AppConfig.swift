@@ -25,6 +25,8 @@ struct AppConfig: Equatable {
   /// Bundle ids of the apps whose windows each get an icon of their own
   /// on the Dock clones (see WindowIcons), in the order they were added.
   var windowIconApps: [String] = []
+  /// What goes after the clones' separator, in order (see WidgetSlot).
+  var dockClonesWidgets = WidgetSlot.defaults
 
   /// One `dock_clones_display_<uuid>: <placement>  # <name>` line per
   /// remembered display, after the fixed settings.
@@ -45,6 +47,14 @@ struct AppConfig: Equatable {
     .bool("dock_clones", \.dockClones, comment: "clone the Dock onto your other displays"),
     .bool("dock_clones_keep_windows_clear", \.dockClonesKeepWindowsClear, comment: "shrink zoomed/tiled windows out of the clones"),
     .bool("dock_clones_replace_dock", \.dockClonesReplaceDock, comment: "hide the macOS Dock: a clone on its display too"),
+    Key("dock_clones_widgets", comment: "after the clones' separator, in order: folders, clock, calendar, trash",
+        read: { c, raw in
+          let names = parseList(raw.lowercased())
+          let slots = names.compactMap(WidgetSlot.init(rawValue:))
+          c.dockClonesWidgets = slots
+          return slots.count == names.count
+        },
+        write: { $0.dockClonesWidgets.map(\.rawValue).joined(separator: ", ") }),
     Key("window_icons_apps", comment: "bundle ids, comma-separated: a clone icon per window",
         read: { c, raw in c.windowIconApps = parseList(raw); return true },
         write: { $0.windowIconApps.joined(separator: ", ") }),

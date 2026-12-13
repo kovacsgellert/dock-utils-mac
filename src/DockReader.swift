@@ -19,6 +19,8 @@ struct DockApp: Equatable {
 
 enum DockItemKind: Equatable {
   case app, folder, trash, separator
+  /// The clones' own (see DockWidgets); never on the real Dock.
+  case widget(DockWidget)
 }
 
 struct DockItem: Equatable {

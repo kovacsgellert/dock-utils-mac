@@ -38,10 +38,12 @@ final class DockModel {
   }
 
   /// The Dock read now, as the clones show it: with their window icons,
-  /// and, while they replace the Dock, without Finder unless it has a
-  /// window open.
+  /// their own choice after the separator (folders, widgets, Trash) and,
+  /// while they replace the Dock, without Finder unless it has a window
+  /// open.
   static func read() -> DockSnapshot? {
     guard var snapshot = DockReader.snapshot().map(WindowIcons.shared.withWindowIcons) else { return nil }
+    snapshot = snapshot.withWidgets(AppConfig.shared.dockClonesWidgets)
     if DockReplacement.shared.isReplacing, !Finder.hasWindows() {
       snapshot = snapshot.withoutFinder()
     }

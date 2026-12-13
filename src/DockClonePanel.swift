@@ -82,7 +82,11 @@ final class DockClonePanel {
     }
     view.onHover = { [weak self, unowned view] inside in
       guard let self else { return }
-      inside ? self.bubble.show(view.item.title, over: self.screenRect(of: view), edge: self.layout.edge) : self.bubble.hide()
+      guard inside else { return self.bubble.hide() }
+      // A widget's label says what it shows now.
+      var title = view.item.title
+      if case let .widget(widget) = view.item.kind { title = widget.hoverTitle() }
+      self.bubble.show(title, over: self.screenRect(of: view), edge: self.layout.edge)
     }
     view.menuProvider = { [weak self, unowned view] in
       self?.bubble.hide()
@@ -205,8 +209,49 @@ private final class DockItemView: NSView {
 
   override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
 
+  /// Redraws a widget as what it shows changes.
+  private var ticker: Timer?
+  private var clockObservers: [NSObjectProtocol] = []
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    restartTicker()
+    for observer in clockObservers {
+      NotificationCenter.default.removeObserver(observer)
+      NSWorkspace.shared.notificationCenter.removeObserver(observer)
+    }
+    clockObservers = []
+    guard window != nil, case .widget = item.kind else { return }
+    // The clock jumps on wake, on a time or time zone change, at midnight.
+    let jump: @MainActor (Notification) -> Void = { [weak self] _ in self?.restartTicker() }
+    for name in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange, .NSCalendarDayChanged] {
+      clockObservers.append(NotificationCenter.default.observeOnMain(name, jump))
+    }
+    clockObservers.append(NSWorkspace.shared.notificationCenter.observeOnMain(NSWorkspace.didWakeNotification, jump))
+  }
+
+  /// A redraw now, then on every minute.
+  private func restartTicker() {
+    ticker?.invalidate()
+    ticker = nil
+    guard window != nil, case let .widget(widget) = item.kind else { return }
+    needsDisplay = true
+    let interval = widget.redrawInterval
+    let next = Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate / interval).rounded(.up) * interval)
+    let timer = Timer(fire: next, interval: interval, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.needsDisplay = true }
+    }
+    timer.tolerance = 0.2
+    RunLoop.main.add(timer, forMode: .common)
+    ticker = timer
+  }
+
   override func draw(_: NSRect) {
     let icon = CGRect(x: bounds.midX - tile / 2, y: bounds.midY - tile / 2, width: tile, height: tile)
+    if case let .widget(widget) = item.kind {
+      WidgetText.draw(widget, in: bounds, tile: tile, horizontal: edge == .bottom, pressed: pressed)
+      return
+    }
     IconCache.icon(for: item).draw(in: icon, from: .zero, operation: .sourceOver, fraction: pressed ? 0.6 : 1)
     if let badge = item.badge { drawBadge(badge, icon: icon) }
     guard item.isRunning else { return }

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.6.0
+
+### New
+
+- Widgets: choose what the Dock clones show after their separator, and
+  in which order, in Settings → Widgets: the Dock's folders, Trash, the
+  time and today's date. Clock and calendar show large digits, in a
+  slot wider than an icon on a bottom clone and taller on a side one;
+  click them to open Clock or Calendar, hover for the full date. Stored in
+  config.yml as `dock_clones_widgets`; by default the clones show the
+  Dock's folders and Trash, as before
+
+### Changed
+
+- The settings window is wider, so all its tabs fit in the toolbar
+
 ## 2.5.0
 
 ### New

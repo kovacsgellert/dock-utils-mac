@@ -189,6 +189,10 @@ final class DockClones {
       if let url = item.url { NSWorkspace.shared.open(url) }
     case .trash:
       NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory() + "/.Trash"))
+    case let .widget(widget):
+      if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: widget.appBundleID) {
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+      }
     case .separator:
       break
     }
@@ -254,8 +258,21 @@ final class DockClones {
       }
     case .trash:
       add("Open") { [weak self] in self?.click(item) }
+    case let .widget(widget):
+      add("Open \(widget.title)") { [weak self] in self?.click(item) }
+      add("Date & Time Settings…") {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Date-Time-Settings.extension")!)
+      }
+      menu.addItem(.separator())
+      add("Remove from Dock") {
+        AppConfig.shared.dockClonesWidgets.removeAll { $0.widget == widget }
+        AppConfig.shared.save()
+        NotificationCenter.default.post(name: .appConfigChanged, object: nil)
+      }
+      add("Widget Settings…") { SettingsWindowController.shared.show(tab: "Widgets") }
     case .separator:
       add("DockUtils Settings…") { SettingsWindowController.shared.show() }
+      add("Widget Settings…") { SettingsWindowController.shared.show(tab: "Widgets") }
       add("Dock Settings…") {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Desktop-Settings.extension")!)
       }
@@ -296,7 +313,7 @@ final class DockClones {
       NSWorkspace.shared.open(urls, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     case .trash:
       NSWorkspace.shared.recycle(urls)
-    case .folder, .separator:
+    case .folder, .separator, .widget:
       break
     }
   }

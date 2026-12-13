@@ -24,9 +24,10 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   private let windowAppsList = NSStackView()
   private var addAppPopup: NSPopUpButton!
   private var shownWindowApps: [String] = []
+  private let widgetList = WidgetListView(width: SettingsWindowController.width - 40 - 28)
 
   /// Content width of every tab.
-  private static let width: CGFloat = 400
+  private static let width: CGFloat = 460
 
   init() {
     let window = NSWindow(
@@ -59,6 +60,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     tabs.addTabViewItem(tab("Dock Shortcuts", symbol: "keyboard", page: [permissionBanner()] + shortcutsPage()))
     tabs.addTabViewItem(tab("Dock Clones", symbol: "rectangle.on.rectangle", page: [permissionBanner()] + clonesPage()))
     tabs.addTabViewItem(tab("Window Icons", symbol: "macwindow.on.rectangle", page: [permissionBanner()] + windowIconsPage()))
+    tabs.addTabViewItem(tab("Widgets", symbol: "clock", page: [permissionBanner()] + widgetsPage()))
     tabs.addTabViewItem(tab("About", symbol: "info.circle", page: [permissionBanner()] + aboutPage()))
 
     refreshAll()
@@ -189,6 +191,18 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
         (nil, windowAppsList),
         (nil, addAppPopup),
       ]),
+    ]
+  }
+
+  private func widgetsPage() -> [NSView] {
+    widgetList.onChange = { slots in
+      AppConfig.shared.dockClonesWidgets = slots
+      AppConfig.shared.save()
+      NotificationCenter.default.post(name: .appConfigChanged, object: nil)
+    }
+    return [
+      hint("Choose what the Dock clones show after their separator: the Dock's folders and Trash, the time and today's date. Drag rows to change the order. Needs Dock clones."),
+      section(title: "After the Separator", rows: [(nil, widgetList)]),
     ]
   }
 
@@ -482,6 +496,14 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     show()
   }
 
+  /// Open on one tab, by its label.
+  func show(tab label: String) {
+    if let index = tabs.tabViewItems.firstIndex(where: { $0.label == label }) {
+      tabs.selectedTabViewItemIndex = index
+    }
+    show()
+  }
+
   private func refreshAll() {
     // Re-read config.yml: hand/script edits show up on next open.
     AppConfig.shared.reload()
@@ -599,6 +621,8 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     keepClearSwitch.isEnabled = AppConfig.shared.dockClones
     replaceSwitch.isEnabled = AppConfig.shared.dockClones
     arrangement.isEnabled = AppConfig.shared.dockClones
+    if widgetList.isEnabled != AppConfig.shared.dockClones { widgetList.isEnabled = AppConfig.shared.dockClones }
+    widgetList.show(AppConfig.shared.dockClonesWidgets)
     updateReplaceNote()
   }
 

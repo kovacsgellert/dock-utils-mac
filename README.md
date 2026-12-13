@@ -21,6 +21,9 @@ Small utilities for the macOS Dock: a keyboard app switcher, Dock clones for you
 - **Keep windows clear of the clones:** zoomed and tiled windows stop at a clone's edge, as at the real Dock.
 - **Replace the macOS Dock:** hide the real Dock and use a clone on its display too. The Dock comes back when you turn it off, quit DockUtils or press Command+Option+D, and by itself if DockUtils crashes.
 
+**Widgets** (on the Dock clones)
+- Choose what goes after the clones' separator, in your order: the Dock's folders, Trash, the time and today's date in large digits.
+
 **Window icons** (off by default, chosen per app; on the Dock clones)
 - An icon for each window of the apps you choose, e.g. one per VS Code window, right next to the app's icon, each with its own shortcut number.
 - Click an icon or press its number to bring that window forward. Right-click it to close the window.
@@ -87,6 +90,19 @@ defaults delete com.apple.dock autohide-delay; defaults write com.apple.dock aut
 ```
 
 Limitations: the Dock restarts (a second without it) each time it's hidden or brought back, including at every launch and quit of DockUtils. Auto-hide for the clones follows the Dock's setting from before it was hidden: to change it, turn replacing off, change it in System Settings, and turn replacing back on.
+
+## Widgets
+
+**Settings → Widgets** (or `dock_clones_widgets` in config.yml) sets what the Dock clones show after their separator, in the list's order (the top row comes first: leftmost on a bottom clone, topmost on a side one). Check the ones you want and drag rows to reorder them:
+
+- **Folders from the Dock:** the Dock's own folders and stacks (Downloads…), as on the Dock.
+- **Trash:** as on the Dock; drop files on it to move them to the Trash.
+- **Clock:** the time in digits, 12- or 24-hour as macOS is set (14:05 along a bottom clone; hours over minutes on a side one). Click to open Clock.
+- **Calendar:** today's date: weekday over day and month along a bottom clone, stacked on a side one. Click to open Calendar.
+
+Both take more room along the clone than an icon, so the digits stay large: wider on a bottom clone, taller on a side one. Hover either for the full date.
+
+Right-click a clock or calendar for Date & Time Settings, Remove from Dock or Widget Settings. Widgets have no shortcut numbers. By default the clones show the Dock's folders and Trash, as before.
 
 ## Window icons
 
@@ -158,6 +174,7 @@ badges_always_visible: false  # persistent mini-badges on Dock icons
 dock_clones: false  # clone the Dock onto your other displays
 dock_clones_keep_windows_clear: true  # shrink zoomed/tiled windows out of the clones
 dock_clones_replace_dock: false  # hide the macOS Dock: a clone on its display too
+dock_clones_widgets: folders, clock, calendar, trash  # after the clones' separator, in order
 window_icons_apps: com.microsoft.VSCode  # bundle ids, comma-separated: a clone icon per window
 dock_clones_display_37d8832a-2d66-02ca-b9f7-8f30a301b230: left-start  # DELL U2720Q
 ```
