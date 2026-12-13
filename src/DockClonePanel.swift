@@ -305,19 +305,25 @@ private final class DockItemView: NSView {
   /// number beside it (below it on a side clone), then on a bottom clone
   /// the app's name or the window's title.
   private func drawCard(_ style: CardStyle, icon: CGRect) {
-    let inset = (tile * 0.1).rounded()
+    let inset = CardStyle.inset(tile: tile)
+    let half = CardStyle.spacing(tile: tile) / 2
     let horizontal = edge == .bottom
     let card = horizontal
-      ? CGRect(x: bounds.minX + 1, y: icon.minY - inset, width: bounds.width - 2, height: tile + 2 * inset)
-      : CGRect(x: icon.minX - inset, y: bounds.minY + 1, width: tile + 2 * inset, height: bounds.height - 2)
-    NSColor.labelColor.withAlphaComponent(pressed ? 0.16 : 0.08).setFill()
-    NSBezierPath(roundedRect: card, xRadius: tile * 0.22, yRadius: tile * 0.22).fill()
+      ? CGRect(x: bounds.minX + half, y: icon.minY - inset, width: bounds.width - 2 * half, height: tile + 2 * inset)
+      : CGRect(x: icon.minX - inset, y: bounds.minY + half, width: tile + 2 * inset, height: bounds.height - 2 * half)
+    // Clearly set off from the clone's glass, with a hairline edge.
+    let shape = NSBezierPath(roundedRect: card.insetBy(dx: 0.5, dy: 0.5), xRadius: tile * 0.24, yRadius: tile * 0.24)
+    NSColor.labelColor.withAlphaComponent(pressed ? 0.26 : 0.16).setFill()
+    shape.fill()
+    NSColor.labelColor.withAlphaComponent(0.18).setStroke()
+    shape.lineWidth = 1
+    shape.stroke()
 
-    let gap = CardStyle.gap(tile: tile)
+    let inner = CardStyle.inner(tile: tile)
     let d = CardStyle.numberSize(tile: tile)
     let circle = horizontal
-      ? CGRect(x: icon.maxX + gap, y: icon.midY - d / 2, width: d, height: d)
-      : CGRect(x: icon.midX - d / 2, y: icon.minY - gap - d, width: d, height: d)
+      ? CGRect(x: icon.maxX + inner, y: icon.midY - d / 2, width: d, height: d)
+      : CGRect(x: icon.midX - d / 2, y: icon.minY - inner - d, width: d, height: d)
     if let number {
       NSColor.labelColor.withAlphaComponent(0.85).setFill()
       NSBezierPath(ovalIn: circle).fill()
@@ -337,7 +343,7 @@ private final class DockItemView: NSView {
       .paragraphStyle: paragraph,
     ])
     let height = title.size().height
-    title.draw(with: CGRect(x: circle.maxX + gap, y: icon.midY - height / 2, width: CardStyle.titleWidth(tile: tile), height: height),
+    title.draw(with: CGRect(x: circle.maxX + inner * 1.5, y: icon.midY - height / 2, width: CardStyle.titleWidth(tile: tile), height: height),
                options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
   }
 

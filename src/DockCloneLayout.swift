@@ -27,15 +27,6 @@ struct DockCloneLayout: Equatable {
   static func slot(tile: CGFloat) -> CGFloat { tile * 19 / 18 }
   static func separatorSlot(tile: CGFloat) -> CGFloat { tile * 0.475 }
 
-  /// Room a card takes along the clone after its icon: the number (and
-  /// name, on a bottom clone) beside it, or the number below it on a side
-  /// clone.
-  static func cardExtra(tile: CGFloat, _ style: CardStyle, horizontal: Bool) -> CGFloat {
-    let gap = CardStyle.gap(tile: tile)
-    let number = CardStyle.numberSize(tile: tile) + gap * 1.5
-    return number + (horizontal && style.titles ? CardStyle.titleWidth(tile: tile) + gap : 0)
-  }
-
   /// `edge` defaults to the real Dock's. `top` is where a side clone at the
   /// `.start` end stops, below the menu bar (defaults to the screen top).
   init(items: [DockItem], prefs: DockPrefs, screen: CGRect, edge: DockEdge? = nil, align: CloneAlign = .center,
@@ -47,7 +38,6 @@ struct DockCloneLayout: Equatable {
     self.cards = cards
     let pad = Self.padding(tile: tile)
     let horizontal = edge == .bottom
-    let extra = cards.map { Self.cardExtra(tile: tile, $0, horizontal: horizontal) } ?? 0
     let thick = tile + 2 * pad
 
     var rects: [CGRect] = []
@@ -58,7 +48,7 @@ struct DockCloneLayout: Equatable {
       case .separator: Self.separatorSlot(tile: tile)
       // Wider along a bottom clone, taller along a side one.
       case let .widget(widget): WidgetText.slotLength(widget, tile: tile, horizontal: horizontal)
-      case .app where CardStyle.isCard(item, cards): Self.slot(tile: tile) + extra
+      case .app where CardStyle.isCard(item, cards): cards!.length(tile: tile, horizontal: horizontal)
       default: Self.slot(tile: tile)
       }
       rects.append(horizontal
@@ -105,10 +95,11 @@ struct DockCloneLayout: Equatable {
   func iconRect(in bounds: CGRect, item: DockItem) -> CGRect {
     var center = CGPoint(x: bounds.midX, y: bounds.midY)
     if CardStyle.isCard(item, cards) {
+      let lead = CardStyle.spacing(tile: tile) / 2 + CardStyle.inset(tile: tile) + tile / 2
       if edge == .bottom {
-        center.x = bounds.minX + Self.slot(tile: tile) / 2
+        center.x = bounds.minX + lead
       } else {
-        center.y = bounds.maxY - Self.slot(tile: tile) / 2
+        center.y = bounds.maxY - lead
       }
     }
     return CGRect(x: center.x - tile / 2, y: center.y - tile / 2, width: tile, height: tile)
@@ -137,9 +128,23 @@ struct CardStyle: Equatable {
   }
 
   static func numberSize(tile: CGFloat) -> CGFloat { (tile * 0.46).rounded() }
-  static func gap(tile: CGFloat) -> CGFloat { tile * 0.16 }
+  /// Inside a card, around its icon and number.
+  static func inset(tile: CGFloat) -> CGFloat { (tile * 0.1).rounded() }
+  /// Between the icon and its number, which belong together.
+  static func inner(tile: CGFloat) -> CGFloat { (tile * 0.1).rounded() }
+  /// Between neighboring cards, so each number clearly goes with one.
+  static func spacing(tile: CGFloat) -> CGFloat { (tile * 0.2).rounded() }
   /// Names are cut to fit, so cards keep their length as titles change.
   static func titleWidth(tile: CGFloat) -> CGFloat { (tile * 2.6).rounded() }
+
+  /// A card's slot along the clone: icon and number (then the name, on a
+  /// bottom clone), the card's inset around them and half the spacing to
+  /// each neighbor.
+  func length(tile: CGFloat, horizontal: Bool) -> CGFloat {
+    let content = tile + Self.inner(tile: tile) + Self.numberSize(tile: tile)
+      + (horizontal && titles ? Self.inner(tile: tile) * 1.5 + Self.titleWidth(tile: tile) : 0)
+    return content + 2 * Self.inset(tile: tile) + Self.spacing(tile: tile)
+  }
 }
 
 /// AX and CoreGraphics use a top-left origin at the primary screen's top-left
