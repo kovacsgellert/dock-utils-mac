@@ -22,6 +22,27 @@
   quitting a window's icon
 - DockUtils quits cleanly on SIGTERM, SIGINT and SIGHUP (e.g. Ctrl+C
   on `--daemon`)
+- Dock clones stay over full-screen apps, hidden until the pointer rests
+  at their edge, as the Dock does there, instead of disappearing
+- Auto-hidden Dock clones wait for the Dock's own reveal delay
+  (`autohide-delay`) before sliding out, instead of popping out at the
+  slightest touch of the edge
+- Settings: ⌘W closes the window, ⌘Q quits and ⌘, opens it while it's
+  open, text fields take the usual editing shortcuts, and the window
+  opens where you last left it instead of centered
+- The menu-bar menu reads Settings… ⌘, and Quit DockUtils ⌘Q
+- config.yml accepts quoted values (`appearance: "dark"`)
+
+### Fixed
+
+- An auto-hidden Dock clone no longer slides away from under the
+  pointer when an app launches or quits or a badge changes
+- A Dock clone's hover label no longer stays stuck on screen when the
+  Dock changes while the pointer is over an item; clones update their
+  icons in place instead of being rebuilt on every launch, quit and
+  unread count
+- Control+Option badges no longer stay on screen when the release is
+  missed (e.g. typing in a password field)
 
 ## 2.4.0
 

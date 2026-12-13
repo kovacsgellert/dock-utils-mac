@@ -26,6 +26,17 @@ struct AppConfigTests {
     #expect(config.windowIconApps == ["com.microsoft.VSCode"])
   }
 
+  @Test func acceptsQuotedValues() {
+    let (config, _) = AppConfig.decode("""
+      appearance: "dark"
+      badge_delay_ms: '200'
+      dock_clones_display_abc: "left-end"
+      """)
+    #expect(config.appearance == .dark)
+    #expect(config.badgeDelayMs == 200)
+    #expect(config.cloneDisplays["abc"]?.placement == .edge(.left, .end))
+  }
+
   @Test func reportsMissingKeysAndKeepsDefaults() {
     let (config, missing) = AppConfig.decode("dock_clones: true\n")
     #expect(missing)

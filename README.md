@@ -11,7 +11,7 @@ Small utilities for the macOS Dock: a keyboard app switcher, Dock clones for you
 - Press an app's number while it's frontmost to hide it. For an app with several windows, each press cycles to its next window instead.
 - Badge delay, adjustable from 0 to 500 ms (100 ms by default), so quick Control+Option+letter combos don't flash badges.
 - **Badges always visible:** optional small badges that stay on the Dock icons without holding anything.
-- Badges follow the Dock's position (bottom, left, right), stay clear of the Dock's menus and Control+Option-clicks, and hide over full-screen apps.
+- Badges follow the Dock's position (bottom, left, right), stay clear of the Dock's menus and Control+Option-clicks, and hide over full-screen apps (except on a clone you've revealed there).
 
 **Dock clones** (off by default)
 - A clone of the Dock on every display the real Dock isn't on: same apps, folders and Trash in the same order, with running indicators, unread badges and hover labels. Matches the Dock's icon size, auto-hide and light/dark look.
@@ -48,7 +48,8 @@ Badge placement follows the Dock automatically (left / right / bottom) based on 
 
 Optional, off by default: **Settings → Dock Clones → Show Dock clones on other displays** (or `dock_clones: true`) puts a clone of the Dock on every display the real Dock isn't on, like ExtraDock's Live Dock.
 
-- Same items in the same order (apps, separator, folders, Trash), with running indicators, badges (unread counts) and hover labels. Matches the Dock's icon size and auto-hide, and by default its position (bottom/left/right).
+- Same items in the same order (apps, separator, folders, Trash), with running indicators, badges (unread counts) and hover labels. Matches the Dock's icon size, auto-hide (and its delay, `autohide-delay`) and by default its position (bottom/left/right).
+- Over a full-screen app a clone hides and slides out when the pointer rests at its edge, as the Dock does there.
 - **Position per display:** Settings → Dock Clones shows your displays as they're arranged. Click near a display's bottom, left or right edge to put its clone there, at either end or centered; click the middle of a display to make it follow the Dock again or to turn its clone off. Each display remembers its choice (by display UUID), so it comes back when you reconnect that display. Displays you haven't set follow the Dock.
 - Clicking an app presses the real Dock item, so it launches, activates or un-minimizes exactly like a Dock click. Folders and Trash open in Finder.
 - Right-click (or Control-click) an app for a menu like the Dock's: its windows (pick one to bring it forward), Options → Show in Finder, Show All Windows, Hide/Show and Quit, with Hide Others and Force Quit while holding Option. Right-click the separator for DockUtils Settings or Dock Settings. Drop files on an app to open them with it, or on the Trash to move them there.
@@ -85,7 +86,7 @@ If all else fails, from a terminal:
 defaults delete com.apple.dock autohide-delay; defaults write com.apple.dock autohide -bool false; killall Dock
 ```
 
-Limitations: no Dock over full-screen apps (the clones hide there, and the hidden Dock doesn't show at the edge), and the Dock restarts (a second without it) each time it's hidden or brought back, including at every launch and quit of DockUtils. Auto-hide for the clones follows the Dock's setting from before it was hidden: to change it, turn replacing off, change it in System Settings, and turn replacing back on.
+Limitations: the Dock restarts (a second without it) each time it's hidden or brought back, including at every launch and quit of DockUtils. Auto-hide for the clones follows the Dock's setting from before it was hidden: to change it, turn replacing off, change it in System Settings, and turn replacing back on.
 
 ## Window icons
 

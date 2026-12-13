@@ -133,7 +133,7 @@ struct AppConfig: Equatable {
   static func decode(_ text: String) -> (config: AppConfig, missingKeys: Bool) {
     var config = AppConfig()
     var missingKeys = false
-    let dict = Dictionary(lines(text).compactMap(\.entry).map { ($0.key, $0.value) }) { first, _ in first }
+    let dict = Dictionary(lines(text).compactMap(\.entry).map { ($0.key, unquoted($0.value)) }) { first, _ in first }
     for key in keys {
       guard let raw = dict[key.name] else { missingKeys = true; continue }
       if !key.read(&config, raw) {
@@ -143,7 +143,7 @@ struct AppConfig: Equatable {
     for entry in lines(text).compactMap(\.entry) where entry.key.hasPrefix(displayKeyPrefix) {
       let uuid = String(entry.key.dropFirst(displayKeyPrefix.count))
       guard !uuid.isEmpty, config.cloneDisplays[uuid] == nil else { continue }
-      guard let placement = ClonePlacement(configValue: entry.value) else {
+      guard let placement = ClonePlacement(configValue: unquoted(entry.value)) else {
         NSLog("DockUtils: ignoring invalid \(entry.key) in \(fileURL.path): \(entry.value)")
         continue
       }
@@ -240,6 +240,12 @@ struct AppConfig: Equatable {
       let comment = hash.map { text[$0.upperBound...].trimmingCharacters(in: .whitespaces) }
       return Line(text: text, entry: (key, String(text[start..<end]), start, end, comment))
     }
+  }
+
+  /// YAML lets any value be quoted: `appearance: "dark"`.
+  static func unquoted(_ raw: String) -> String {
+    guard raw.count >= 2, let first = raw.first, first == raw.last, first == "\"" || first == "'" else { return raw }
+    return String(raw.dropFirst().dropLast())
   }
 
   /// A comma-separated list, without blanks or repeats.
