@@ -7,6 +7,9 @@ import Cocoa
 struct DockCloneLayout: Equatable {
   let edge: DockEdge
   let tile: CGFloat
+  /// Running apps on cards with their number (and name): always-visible
+  /// badges. Nil: plain icons, numbered by the badge overlay.
+  let cards: CardStyle?
   /// Panel frame while shown.
   let frame: CGRect
   /// Item rects in the panel's own coordinates (index-aligned with items).
@@ -24,15 +27,28 @@ struct DockCloneLayout: Equatable {
   static func slot(tile: CGFloat) -> CGFloat { tile * 19 / 18 }
   static func separatorSlot(tile: CGFloat) -> CGFloat { tile * 0.475 }
 
+  /// Room a card takes along the clone after its icon: the number (and
+  /// name, on a bottom clone) beside it, or the number below it on a side
+  /// clone.
+  static func cardExtra(tile: CGFloat, _ style: CardStyle, horizontal: Bool) -> CGFloat {
+    let gap = CardStyle.gap(tile: tile)
+    let number = CardStyle.numberSize(tile: tile) + gap * 1.5
+    return number + (horizontal && style.titles ? CardStyle.titleWidth(tile: tile) + gap : 0)
+  }
+
   /// `edge` defaults to the real Dock's. `top` is where a side clone at the
   /// `.start` end stops, below the menu bar (defaults to the screen top).
-  init(items: [DockItem], prefs: DockPrefs, screen: CGRect, edge: DockEdge? = nil, align: CloneAlign = .center, top: CGFloat? = nil) {
+  init(items: [DockItem], prefs: DockPrefs, screen: CGRect, edge: DockEdge? = nil, align: CloneAlign = .center,
+       top: CGFloat? = nil, cards: CardStyle? = nil) {
     let edge = edge ?? prefs.edge
     self.edge = edge
-    tile = prefs.tileSize
+    let tile = prefs.tileSize
+    self.tile = tile
+    self.cards = cards
     let pad = Self.padding(tile: tile)
-    let thick = tile + 2 * pad
     let horizontal = edge == .bottom
+    let extra = cards.map { Self.cardExtra(tile: tile, $0, horizontal: horizontal) } ?? 0
+    let thick = tile + 2 * pad
 
     var rects: [CGRect] = []
     let endPad = Self.endPadding(tile: tile)
@@ -42,6 +58,7 @@ struct DockCloneLayout: Equatable {
       case .separator: Self.separatorSlot(tile: tile)
       // Wider along a bottom clone, taller along a side one.
       case let .widget(widget): WidgetText.slotLength(widget, tile: tile, horizontal: horizontal)
+      case .app where CardStyle.isCard(item, cards): Self.slot(tile: tile) + extra
       default: Self.slot(tile: tile)
       }
       rects.append(horizontal
@@ -82,6 +99,21 @@ struct DockCloneLayout: Equatable {
     }
   }
 
+  /// Where an item's icon goes in its slot (the slot's own coordinates):
+  /// centered, except on a card, which it leads: its number follows it to
+  /// the right on a bottom clone, below it on a side one.
+  func iconRect(in bounds: CGRect, item: DockItem) -> CGRect {
+    var center = CGPoint(x: bounds.midX, y: bounds.midY)
+    if CardStyle.isCard(item, cards) {
+      if edge == .bottom {
+        center.x = bounds.minX + Self.slot(tile: tile) / 2
+      } else {
+        center.y = bounds.maxY - Self.slot(tile: tile) / 2
+      }
+    }
+    return CGRect(x: center.x - tile / 2, y: center.y - tile / 2, width: tile, height: tile)
+  }
+
   /// The panel frame while auto-hidden: slid past the screen edge, with a
   /// 1 pt sliver left on screen so it stays on the right display.
   var hiddenFrame: CGRect {
@@ -91,6 +123,23 @@ struct DockCloneLayout: Equatable {
     case .right: return frame.offsetBy(dx: frame.width - 1, dy: 0)
     }
   }
+}
+
+/// Always-visible badges on the Dock clones: each running app's icon on
+/// a card with its number beside it (below it on a side clone), and on a
+/// bottom clone its name (or window title) too when `titles` is set.
+struct CardStyle: Equatable {
+  var titles: Bool
+
+  /// Running apps and window icons: the items with shortcut numbers.
+  static func isCard(_ item: DockItem, _ style: CardStyle?) -> Bool {
+    style != nil && item.kind == .app && item.isRunning
+  }
+
+  static func numberSize(tile: CGFloat) -> CGFloat { (tile * 0.46).rounded() }
+  static func gap(tile: CGFloat) -> CGFloat { tile * 0.16 }
+  /// Names are cut to fit, so cards keep their length as titles change.
+  static func titleWidth(tile: CGFloat) -> CGFloat { (tile * 2.6).rounded() }
 }
 
 /// AX and CoreGraphics use a top-left origin at the primary screen's top-left

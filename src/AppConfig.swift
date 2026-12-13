@@ -12,6 +12,8 @@ struct AppConfig: Equatable {
   var badgeDelayMs = 100
   /// Persistent mini-badges on Dock icons (no Option hold needed).
   var badgesAlwaysVisible = false
+  /// With them, app names and window titles on the clones' cards.
+  var badgesShowTitles = false
   /// Show a clone of the Dock on every display the real Dock isn't on.
   var dockClones = false
   /// Shrink zoomed/tiled windows out of the clones' area.
@@ -25,8 +27,14 @@ struct AppConfig: Equatable {
   /// Bundle ids of the apps whose windows each get an icon of their own
   /// on the Dock clones (see WindowIcons), in the order they were added.
   var windowIconApps: [String] = []
-  /// What goes after the clones' separator, in order (see WidgetSlot).
+  /// What goes after the clones' separator, in order (see WidgetSlot),
+  /// on displays without their own list.
   var dockClonesWidgets = WidgetSlot.defaults
+
+  /// What the clone on a display shows after its separator.
+  func widgets(forDisplay uuid: String?) -> [WidgetSlot] {
+    uuid.flatMap { cloneDisplays[$0]?.widgets } ?? dockClonesWidgets
+  }
 
   /// One `dock_clones_display_<uuid>: <placement>  # <name>` line per
   /// remembered display, after the fixed settings.
@@ -44,15 +52,15 @@ struct AppConfig: Equatable {
         read: { c, raw in Int(raw).map { c.badgeDelayMs = $0.clamped(0, 500) } != nil },
         write: { "\($0.badgeDelayMs)" }),
     .bool("badges_always_visible", \.badgesAlwaysVisible, comment: "persistent mini-badges on Dock icons"),
+    .bool("badges_show_titles", \.badgesShowTitles, comment: "with them: app names and window titles on the clones' cards"),
     .bool("dock_clones", \.dockClones, comment: "clone the Dock onto your other displays"),
     .bool("dock_clones_keep_windows_clear", \.dockClonesKeepWindowsClear, comment: "shrink zoomed/tiled windows out of the clones"),
     .bool("dock_clones_replace_dock", \.dockClonesReplaceDock, comment: "hide the macOS Dock: a clone on its display too"),
-    Key("dock_clones_widgets", comment: "after the clones' separator, in order: folders, clock, calendar, trash",
+    Key("dock_clones_widgets", comment: "after the clones' separator, in order: folders, clock, calendar, battery, cpu, memory, trash",
         read: { c, raw in
           let names = parseList(raw.lowercased())
-          let slots = names.compactMap(WidgetSlot.init(rawValue:))
-          c.dockClonesWidgets = slots
-          return slots.count == names.count
+          c.dockClonesWidgets = WidgetSlot.parse(names)
+          return c.dockClonesWidgets.count == names.count
         },
         write: { $0.dockClonesWidgets.map(\.rawValue).joined(separator: ", ") }),
     Key("window_icons_apps", comment: "bundle ids, comma-separated: a clone icon per window",
@@ -274,6 +282,19 @@ struct AppConfig: Equatable {
     case "false", "no", "off", "0": return false
     default: return nil
     }
+  }
+}
+
+extension AppConfig {
+  /// Changes what's remembered for a display, saves and announces it.
+  /// A display with nothing left to remember is forgotten.
+  @MainActor static func updateDisplay(_ uuid: String, name: String, _ change: (inout CloneDisplay) -> Void) {
+    var display = shared.cloneDisplays[uuid] ?? CloneDisplay(placement: .followDock)
+    display.name = name
+    change(&display)
+    shared.cloneDisplays[uuid] = display.isDefault ? nil : display
+    shared.save()
+    NotificationCenter.default.post(name: .appConfigChanged, object: nil)
   }
 }
 

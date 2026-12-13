@@ -10,7 +10,7 @@ Small utilities for the macOS Dock: a keyboard app switcher, Dock clones for you
 - Hold **Control+Option** for numbered glass badges on your running apps' Dock icons, then press **1–9** or **0** (the 10th app) to switch to that app.
 - Press an app's number while it's frontmost to hide it. For an app with several windows, each press cycles to its next window instead.
 - Badge delay, adjustable from 0 to 500 ms (100 ms by default), so quick Control+Option+letter combos don't flash badges.
-- **Badges always visible:** optional small badges that stay on the Dock icons without holding anything.
+- **Badges always visible:** optional small badges that stay on the Dock icons without holding anything. On the Dock clones each running app gets a card instead, with its number next to its icon (below it on a side clone), and on bottom clones optionally its name (or a window icon's window title).
 - Badges follow the Dock's position (bottom, left, right), stay clear of the Dock's menus and Control+Option-clicks, and hide over full-screen apps (except on a clone you've revealed there).
 
 **Dock clones** (off by default)
@@ -23,7 +23,8 @@ Small utilities for the macOS Dock: a keyboard app switcher, Dock clones for you
 - **Replace the macOS Dock:** hide the real Dock and use a clone on its display too. The Dock comes back when you turn it off, quit DockUtils or press Command+Option+D, and by itself if DockUtils crashes.
 
 **Widgets** (on the Dock clones)
-- Choose what goes after the clones' separator, in your order: the Dock's folders, Trash, the time and today's date in large digits.
+- Choose what goes after the clones' separator, in your order: the Dock's folders, Trash, the time, today's date, battery level, CPU and memory use, in large digits.
+- The same everywhere, or different on each display.
 
 **Window icons** (off by default, chosen per app; on the Dock clones)
 - An icon for each window of the apps you choose, e.g. one per VS Code window, right next to the app's icon, each with its own shortcut number.
@@ -60,7 +61,7 @@ Optional, off by default: **Settings → Dock Clones → Show Dock clones on oth
 - Right-click (or Control-click) an app for a menu like the Dock's: its windows (pick one to bring it forward), Options → Show in Finder, Show All Windows, Hide/Show and Quit, with Hide Others and Force Quit while holding Option. Right-click the separator for DockUtils Settings or Dock Settings. Drop files on an app to open them with it, or on the Trash to move them there.
 - Light or dark like the real Dock: the clones follow the system appearance, not DockUtils' own Appearance setting.
 - Follows Dock changes, display connect/disconnect and rearrangement, and the real Dock moving between displays.
-- The number badges (hold Control+Option, or always visible) show on the clones too, so Control+Option+number works from whichever display you're looking at.
+- The number badges (hold Control+Option, or always visible) show on the clones too, so Control+Option+number works from whichever display you're looking at. Always visible, they sit on cards: each running app's icon with its number beside it on a bottom clone, and below it on a side clone. With **Show app names and window titles** (Settings → Dock Shortcuts), bottom clones' cards add the app's name, or a window icon's window title, cut to fit; side clones keep their width and show no names. A card is longer than an icon along the clone.
 - **Keep windows clear of the clones** (on by default): zoomed, filled and tiled windows stop at a clone's edge, as they do at the real Dock.
 
 How windows are kept clear: the real Dock reserves space by shrinking `NSScreen.visibleFrame`, which window managers, zoom and tiling size windows to, and there's no public API to reserve more. SkyLight's private `SLSSetDockRectWithOrientation` sets the Dock's reserved rect (one for all displays; every display it crosses loses that band), and DockUtils could set it, but running apps only take the new value from the broadcast (window-server notification 1201) the Dock sends after setting it, and the window server delivers that only from the Dock: only apps launched afterwards would see it. Instead, DockUtils watches other apps' windows through Accessibility (`kAXWindowResizedNotification`, `kAXWindowMovedNotification`) and shrinks a window whose edge is at (or within a 16 pt tiling margin of) the screen edge under a clone: at once, and again once a resize or move settles (for animated zoom and tiling). Window managers often only move a window into a same-sized tile, so moves count too, but mouse drags don't, so you can still drag windows over a clone. The catch: a window a shortcut puts under a clone shows there for a frame or two (longer with an animated zoom or tile) before it's pulled back.
@@ -100,11 +101,16 @@ Limitations: the Dock restarts (a second without it) each time it's hidden or br
 - **Folders from the Dock:** the Dock's own folders and stacks (Downloads…), as on the Dock.
 - **Trash:** as on the Dock; drop files on it to move them to the Trash.
 - **Clock:** the time in digits, 12- or 24-hour as macOS is set (14:05 along a bottom clone; hours over minutes on a side one). Click to open Clock.
-- **Calendar:** today's date: weekday over day and month along a bottom clone, stacked on a side one. Click to open Calendar.
+- **Calendar:** today's date: weekday and date on one line along a bottom clone (SUN 13 Dec), stacked on a side one. Click to open Calendar.
+- **Battery:** a gauge and the charge (green while plugged in, red when low). Hover for time left or charging; click for Battery settings. Only on Macs with a battery.
+- **CPU Usage:** all cores' combined use, updated every 2 seconds. Click to open Activity Monitor.
+- **Memory Usage:** memory in use, as Activity Monitor's Memory Used counts it (app memory, wired and compressed), as a share of the Mac's memory. Hover for gigabytes; click to open Activity Monitor.
 
-Both take more room along the clone than an icon, so the digits stay large: wider on a bottom clone, taller on a side one. Hover either for the full date.
+Widgets take more room along the clone than an icon, so the digits stay large: wider on a bottom clone, taller on a side one. Hover the clock or calendar for the full date. Readings are only taken while a widget shows them.
 
-Right-click a clock or calendar for Date & Time Settings, Remove from Dock or Widget Settings. Widgets have no shortcut numbers. By default the clones show the Dock's folders and Trash, as before.
+**Per display:** pick a display at the top of Settings → Widgets and turn on **Different widgets on this display** to give its clone a list of its own (starting as a copy of All Displays'). Displays without their own list show All Displays'.
+
+Right-click a widget to open its app, for its settings (Date & Time, Battery), Remove from Dock or Widget Settings. With more than one clone, Remove from Dock takes it off that clone only (giving that display its own list). Widgets have no shortcut numbers. By default the clones show the Dock's folders and Trash, as before.
 
 ## Window icons
 
@@ -173,15 +179,16 @@ show_menu_bar_icon: true
 appearance: system  # system | light | dark
 badge_delay_ms: 100  # 0...500
 badges_always_visible: false  # persistent mini-badges on Dock icons
+badges_show_titles: false  # with them: app names and window titles on the clones' cards
 dock_clones: false  # clone the Dock onto your other displays
 dock_clones_keep_windows_clear: true  # shrink zoomed/tiled windows out of the clones
 dock_clones_replace_dock: false  # hide the macOS Dock: a clone on its display too
-dock_clones_widgets: folders, clock, calendar, trash  # after the clones' separator, in order
+dock_clones_widgets: folders, clock, calendar, trash  # after the clones' separator, in order: folders, clock, calendar, battery, cpu, memory, trash
 window_icons_apps: com.microsoft.VSCode  # bundle ids, comma-separated: a clone icon per window
 dock_clones_display_37d8832a-2d66-02ca-b9f7-8f30a301b230: left-start  # DELL U2720Q
 ```
 
-The `dock_clones_display_<uuid>` lines are the per-display clone positions, written by the settings window: `bottom`, `left` or `right`, optionally followed by `-start` or `-end` (the left or top end of the edge, or the right or bottom end), `off`, or `follow` (the Dock's edge). A resized clone adds its icon size: `bottom-end, size 40`. Displays without a line follow the Dock in both. The comment names the display.
+The `dock_clones_display_<uuid>` lines are the per-display clone positions, written by the settings window: `bottom`, `left` or `right`, optionally followed by `-start` or `-end` (the left or top end of the edge, or the right or bottom end), `off`, or `follow` (the Dock's edge). A resized clone adds its icon size, and a display with its own widgets its list (space-separated, or `none`): `bottom-end, size 40, widgets clock calendar trash`. Displays without a line follow the Dock and show `dock_clones_widgets`. The comment names the display.
 
 The file is created on first launch (existing installs migrate their current settings into it). Hand edits apply as soon as the file is saved, no relaunch needed. Everything is also editable from the settings window (**General → Open config.yml** opens the file); changes made there update values in place and keep your comments.
 

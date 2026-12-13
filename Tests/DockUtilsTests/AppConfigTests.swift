@@ -9,6 +9,7 @@ struct AppConfigTests {
       appearance: Dark  # system | light | dark
       badge_delay_ms: 250
       badges_always_visible: 1
+      badges_show_titles: yes
       dock_clones: true
       dock_clones_keep_windows_clear: false
       dock_clones_replace_dock: true
@@ -21,6 +22,7 @@ struct AppConfigTests {
     #expect(config.appearance == .dark)
     #expect(config.badgeDelayMs == 250)
     #expect(config.badgesAlwaysVisible)
+    #expect(config.badgesShowTitles)
     #expect(config.dockClones)
     #expect(!config.dockClonesKeepWindowsClear)
     #expect(config.dockClonesReplaceDock)

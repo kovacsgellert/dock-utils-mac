@@ -12,6 +12,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   private var permissionBanners: [NSView] = []
   private var menubarSwitch: NSSwitch!
   private var alwaysSwitch: NSSwitch!
+  private var titlesSwitch: NSSwitch!
   private var clonesSwitch: NSSwitch!
   private var keepClearSwitch: NSSwitch!
   private var replaceSwitch: NSSwitch!
@@ -25,6 +26,12 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   private var addAppPopup: NSPopUpButton!
   private var shownWindowApps: [String] = []
   private let widgetList = WidgetListView(width: SettingsWindowController.width - 40 - 28)
+  private var widgetDisplayPopup: NSPopUpButton!
+  private var widgetOwnSwitch: NSSwitch!
+  /// The displays in the popup after All Displays, as listed.
+  private var widgetDisplays: [(uuid: String, name: String)] = []
+  /// The display whose widgets are shown; nil: every display's.
+  private var widgetDisplay: String?
 
   /// Content width of every tab.
   private static let width: CGFloat = 460
@@ -121,6 +128,9 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     alwaysSwitch = NSSwitch()
     alwaysSwitch.target = self
     alwaysSwitch.action = #selector(alwaysToggled(_:))
+    titlesSwitch = NSSwitch()
+    titlesSwitch.target = self
+    titlesSwitch.action = #selector(titlesToggled(_:))
 
     let delayRow = NSStackView()
     delayRow.orientation = .horizontal
@@ -147,8 +157,10 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
       hint("Hold Control+Option for numbered badges on your Dock icons, then press 1–9 or 0 to switch apps. Press again to cycle an app's windows."),
       section(title: "Badges", rows: [
         ("Badges always visible", alwaysSwitch),
+        ("Show app names and window titles", titlesSwitch),
         ("Badge delay", delayRow),
       ]),
+      hint("Always visible, they sit on the Dock's icons, and beside them on the Dock clones: each running app on a card with its number, and on bottom clones its name or window title if you choose."),
     ]
   }
 
@@ -195,15 +207,85 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   }
 
   private func widgetsPage() -> [NSView] {
-    widgetList.onChange = { slots in
-      AppConfig.shared.dockClonesWidgets = slots
-      AppConfig.shared.save()
-      NotificationCenter.default.post(name: .appConfigChanged, object: nil)
-    }
+    widgetDisplayPopup = NSPopUpButton()
+    widgetDisplayPopup.target = self
+    widgetDisplayPopup.action = #selector(widgetDisplayChosen(_:))
+    widgetOwnSwitch = NSSwitch()
+    widgetOwnSwitch.target = self
+    widgetOwnSwitch.action = #selector(widgetOwnToggled(_:))
+    widgetList.onChange = { [weak self] slots in self?.widgetsChosen(slots) }
     return [
-      hint("Choose what the Dock clones show after their separator: the Dock's folders and Trash, the time and today's date. Drag rows to change the order. Needs Dock clones."),
+      hint("Choose what the Dock clones show after their separator: the Dock's folders and Trash, the time and date, battery, CPU and memory use. Drag rows to change the order. A display can have its own. Needs Dock clones."),
+      section(title: "Display", rows: [
+        ("Widgets for", widgetDisplayPopup),
+        ("Different widgets on this display", widgetOwnSwitch),
+      ]),
       section(title: "After the Separator", rows: [(nil, widgetList)]),
     ]
+  }
+
+  /// The display popup, switch and list, for the chosen display.
+  @MainActor
+  private func updateWidgetsPane() {
+    let config = AppConfig.shared
+    let fresh = NSScreen.screens.compactMap { screen in screen.displayUUID.map { ($0, screen.localizedName) } }
+    // Rebuilt only when displays come or go: this runs every second.
+    if fresh.map(\.0) != widgetDisplays.map(\.uuid) || fresh.map(\.1) != widgetDisplays.map(\.name) {
+      widgetDisplays = fresh.map { (uuid: $0.0, name: $0.1) }
+      widgetDisplayPopup.removeAllItems()
+      widgetDisplayPopup.addItem(withTitle: "All Displays")
+      widgetDisplayPopup.menu?.addItem(.separator())
+      for display in widgetDisplays {
+        // Titles must differ: twin monitors get a number.
+        var title = display.name
+        var n = 2
+        while widgetDisplayPopup.item(withTitle: title) != nil { title = "\(display.name) (\(n))"; n += 1 }
+        widgetDisplayPopup.addItem(withTitle: title)
+      }
+    }
+    if let uuid = widgetDisplay, !widgetDisplays.contains(where: { $0.uuid == uuid }) { widgetDisplay = nil }
+    let index = widgetDisplay.flatMap { uuid in widgetDisplays.firstIndex { $0.uuid == uuid } }
+    widgetDisplayPopup.selectItem(at: index.map { $0 + 2 } ?? 0)
+    widgetDisplayPopup.isEnabled = config.dockClones
+    let own = widgetDisplay.flatMap { config.cloneDisplays[$0]?.widgets } != nil
+    // The switch's row: only for one display.
+    if let row = widgetOwnSwitch.superview, row.isHidden != (widgetDisplay == nil) {
+      row.isHidden = widgetDisplay == nil
+      tabs.fitWindow()
+    }
+    widgetOwnSwitch.state = own ? .on : .off
+    widgetOwnSwitch.isEnabled = config.dockClones
+    let editable = config.dockClones && (widgetDisplay == nil || own)
+    if widgetList.isEnabled != editable { widgetList.isEnabled = editable }
+    widgetList.show(config.widgets(forDisplay: widgetDisplay))
+  }
+
+  @objc private func widgetDisplayChosen(_ sender: NSPopUpButton) {
+    let i = sender.indexOfSelectedItem - 2
+    widgetDisplay = widgetDisplays.indices.contains(i) ? widgetDisplays[i].uuid : nil
+    MainActor.assumeIsolated { updateWidgetsPane() }
+  }
+
+  /// Its own list starts as every display's.
+  @objc private func widgetOwnToggled(_ sender: NSSwitch) {
+    guard let display = widgetDisplays.first(where: { $0.uuid == widgetDisplay }) else { return }
+    let own = sender.state == .on
+    MainActor.assumeIsolated {
+      AppConfig.updateDisplay(display.uuid, name: display.name) { $0.widgets = own ? AppConfig.shared.dockClonesWidgets : nil }
+      updateWidgetsPane()
+    }
+  }
+
+  private func widgetsChosen(_ slots: [WidgetSlot]) {
+    MainActor.assumeIsolated {
+      if let display = widgetDisplays.first(where: { $0.uuid == widgetDisplay }) {
+        AppConfig.updateDisplay(display.uuid, name: display.name) { $0.widgets = slots }
+      } else {
+        AppConfig.shared.dockClonesWidgets = slots
+        AppConfig.shared.save()
+        NotificationCenter.default.post(name: .appConfigChanged, object: nil)
+      }
+    }
   }
 
   /// One row per chosen app: icon, name and a remove button.
@@ -496,6 +578,13 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     show()
   }
 
+  /// Open on the Widgets tab, showing a display's widgets (nil: every
+  /// display's).
+  func showWidgets(display uuid: String?) {
+    widgetDisplay = uuid
+    show(tab: "Widgets")
+  }
+
   /// Open on one tab, by its label.
   func show(tab label: String) {
     if let index = tabs.tabViewItems.firstIndex(where: { $0.label == label }) {
@@ -514,6 +603,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     loginSwitch.state = LaunchAtLogin.isEnabled ? .on : .off
     menubarSwitch.state = AppConfig.shared.showMenuBarIcon ? .on : .off
     alwaysSwitch.state = AppConfig.shared.badgesAlwaysVisible ? .on : .off
+    titlesSwitch.state = AppConfig.shared.badgesShowTitles ? .on : .off
     clonesSwitch.state = AppConfig.shared.dockClones ? .on : .off
     keepClearSwitch.state = AppConfig.shared.dockClonesKeepWindowsClear ? .on : .off
     replaceSwitch.state = AppConfig.shared.dockClonesReplaceDock ? .on : .off
@@ -609,10 +699,17 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     NotificationCenter.default.post(name: .appConfigChanged, object: nil)
   }
 
+  @objc private func titlesToggled(_ sender: NSSwitch) {
+    AppConfig.shared.badgesShowTitles = sender.state == .on
+    AppConfig.shared.save()
+    NotificationCenter.default.post(name: .appConfigChanged, object: nil)
+  }
+
   @objc private func clonesToggled(_ sender: NSSwitch) {
     AppConfig.shared.dockClones = sender.state == .on
     AppConfig.shared.save()
     updateClonesEnabled()
+    updateDelayEnabled()
     NotificationCenter.default.post(name: .appConfigChanged, object: nil)
   }
 
@@ -621,8 +718,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     keepClearSwitch.isEnabled = AppConfig.shared.dockClones
     replaceSwitch.isEnabled = AppConfig.shared.dockClones
     arrangement.isEnabled = AppConfig.shared.dockClones
-    if widgetList.isEnabled != AppConfig.shared.dockClones { widgetList.isEnabled = AppConfig.shared.dockClones }
-    widgetList.show(AppConfig.shared.dockClonesWidgets)
+    MainActor.assumeIsolated { updateWidgetsPane() }
     updateReplaceNote()
   }
 
@@ -656,12 +752,10 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   /// Following the Dock is what unknown displays get, so it's stored as
   /// forgetting the display.
   private func placementChosen(uuid: String, name: String, placement: ClonePlacement) {
-    // A resized clone keeps its size wherever it goes.
-    let display = CloneDisplay(placement: placement, name: name, tileSize: AppConfig.shared.cloneDisplays[uuid]?.tileSize)
-    AppConfig.shared.cloneDisplays[uuid] = display.isDefault ? nil : display
-    AppConfig.shared.save()
-    NotificationCenter.default.post(name: .appConfigChanged, object: nil)
+    // A resized clone keeps its size and widgets wherever it goes.
+    MainActor.assumeIsolated { AppConfig.updateDisplay(uuid, name: name) { $0.placement = placement } }
   }
+
 
   @objc private func replaceToggled(_ sender: NSSwitch) {
     AppConfig.shared.dockClonesReplaceDock = sender.state == .on
@@ -675,8 +769,10 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     NotificationCenter.default.post(name: .appConfigChanged, object: nil)
   }
 
-  /// The hold-to-show delay is meaningless with persistent minis on screen.
+  /// The hold-to-show delay is meaningless with persistent minis on
+  /// screen; names only show on their cards.
   private func updateDelayEnabled() {
+    titlesSwitch.isEnabled = AppConfig.shared.badgesAlwaysVisible && AppConfig.shared.dockClones
     let enabled = !AppConfig.shared.badgesAlwaysVisible
     delaySlider.isEnabled = enabled
     delayLabel.textColor = enabled ? .labelColor : .disabledControlTextColor

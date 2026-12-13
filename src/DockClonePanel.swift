@@ -5,6 +5,8 @@ import Cocoa
 final class DockClonePanel {
   private(set) var layout: DockCloneLayout
   private(set) var isRevealed = true
+  /// What it shows, index-aligned with `layout.itemRects`.
+  private(set) var items: [DockItem] = []
   private let panel: NSPanel
   private let bubble = TitleBubble()
   /// Index-aligned with the items (separators included).
@@ -55,8 +57,14 @@ final class DockClonePanel {
         return item.kind == .separator
       }
     self.layout = layout
+    self.items = items
+    let numbers = Self.numbers(items)
     if sameSlots, panel.contentView != nil {
-      for (view, item) in zip(itemViews, items) { (view as? DockItemView)?.item = item }
+      for (i, (view, item)) in zip(itemViews, items).enumerated() {
+        guard let view = view as? DockItemView else { continue }
+        view.item = item
+        view.number = numbers[i]
+      }
       return
     }
     // Its item view is about to go, and with it the pointer-left event.
@@ -64,8 +72,12 @@ final class DockClonePanel {
     let root = PointerView(frame: CGRect(origin: .zero, size: layout.frame.size))
     root.onPointer = { [weak self] inside in self?.onPointer?(inside) }
     root.addSubview(Self.background(size: layout.frame.size, tile: layout.tile))
-    itemViews = zip(items, layout.itemRects).map { item, rect in
-      item.kind == .separator ? separatorView(item, frame: rect) : itemView(item, frame: rect)
+    itemViews = zip(items, layout.itemRects).enumerated().map { i, pair in
+      let (item, rect) = pair
+      guard item.kind != .separator else { return separatorView(item, frame: rect) }
+      let view = itemView(item, frame: rect)
+      view.number = numbers[i]
+      return view
     }
     // Separators under the items, whose badges may overlap them.
     for view in itemViews.sorted(by: { ($0 is SeparatorView ? 0 : 1) < ($1 is SeparatorView ? 0 : 1) }) {
@@ -73,6 +85,17 @@ final class DockClonePanel {
     }
     panel.contentView = root
     panel.setFrame(isRevealed ? layout.frame : layout.hiddenFrame, display: true)
+  }
+
+  /// Each running app's shortcut number (1–9, then 0 for the 10th), as
+  /// `DockSnapshot.runningApps` counts them; nil for the rest.
+  static func numbers(_ items: [DockItem]) -> [Int?] {
+    var next = 1
+    return items.map { item in
+      guard item.kind == .app, item.isRunning else { return nil }
+      defer { next += 1 }
+      return next <= 10 ? next % 10 : nil
+    }
   }
 
   /// The view's handlers read its current item: it changes in place.
@@ -87,7 +110,7 @@ final class DockClonePanel {
       guard inside else { return self.bubble.hide() }
       // A widget's label says what it shows now.
       var title = view.item.title
-      if case let .widget(widget) = view.item.kind { title = widget.hoverTitle() }
+      if case let .widget(widget) = view.item.kind { title = widget.hoverTitle(.now(for: widget)) }
       self.bubble.show(title, over: self.screenRect(of: view), edge: self.layout.edge)
     }
     view.menuProvider = { [weak self, unowned view] in
@@ -189,14 +212,20 @@ private final class DockItemView: NSView {
     didSet { onDrop == nil ? unregisterDraggedTypes() : registerForDraggedTypes([.fileURL]) }
   }
   var item: DockItem {
-    didSet { if !item.sameLook(as: oldValue) { needsDisplay = true } }
+    didSet { if !item.sameLook(as: oldValue) || item.title != oldValue.title { needsDisplay = true } }
   }
+  /// Its shortcut number, drawn on its card.
+  var number: Int? {
+    didSet { if number != oldValue { needsDisplay = true } }
+  }
+  private let layout: DockCloneLayout
   private let edge: DockEdge
   private let tile: CGFloat
   private var pressed = false { didSet { needsDisplay = true } }
 
   init(frame: CGRect, item: DockItem, layout: DockCloneLayout) {
     self.item = item
+    self.layout = layout
     edge = layout.edge
     tile = layout.tile
     super.init(frame: frame)
@@ -250,11 +279,12 @@ private final class DockItemView: NSView {
   }
 
   override func draw(_: NSRect) {
-    let icon = CGRect(x: bounds.midX - tile / 2, y: bounds.midY - tile / 2, width: tile, height: tile)
     if case let .widget(widget) = item.kind {
       WidgetText.draw(widget, in: bounds, tile: tile, horizontal: edge == .bottom, pressed: pressed)
       return
     }
+    let icon = layout.iconRect(in: bounds, item: item)
+    if let cards = layout.cards, CardStyle.isCard(item, cards) { drawCard(cards, icon: icon) }
     IconCache.icon(for: item).draw(in: icon, from: .zero, operation: .sourceOver, fraction: pressed ? 0.6 : 1)
     if let badge = item.badge { drawBadge(badge, icon: icon) }
     guard item.isRunning else { return }
@@ -263,12 +293,52 @@ private final class DockItemView: NSView {
     let gap = (DockCloneLayout.padding(tile: tile) - d) / 2
     let center: CGPoint
     switch edge {
-    case .bottom: center = CGPoint(x: bounds.midX, y: gap + d / 2)
-    case .left: center = CGPoint(x: gap + d / 2, y: bounds.midY)
-    case .right: center = CGPoint(x: bounds.maxX - gap - d / 2, y: bounds.midY)
+    case .bottom: center = CGPoint(x: icon.midX, y: gap + d / 2)
+    case .left: center = CGPoint(x: gap + d / 2, y: icon.midY)
+    case .right: center = CGPoint(x: bounds.maxX - gap - d / 2, y: icon.midY)
     }
     NSColor.labelColor.withAlphaComponent(0.8).setFill()
     NSBezierPath(ovalIn: CGRect(x: center.x - d / 2, y: center.y - d / 2, width: d, height: d)).fill()
+  }
+
+  /// Always-visible badges: a card behind the icon, with the shortcut
+  /// number beside it (below it on a side clone), then on a bottom clone
+  /// the app's name or the window's title.
+  private func drawCard(_ style: CardStyle, icon: CGRect) {
+    let inset = (tile * 0.1).rounded()
+    let horizontal = edge == .bottom
+    let card = horizontal
+      ? CGRect(x: bounds.minX + 1, y: icon.minY - inset, width: bounds.width - 2, height: tile + 2 * inset)
+      : CGRect(x: icon.minX - inset, y: bounds.minY + 1, width: tile + 2 * inset, height: bounds.height - 2)
+    NSColor.labelColor.withAlphaComponent(pressed ? 0.16 : 0.08).setFill()
+    NSBezierPath(roundedRect: card, xRadius: tile * 0.22, yRadius: tile * 0.22).fill()
+
+    let gap = CardStyle.gap(tile: tile)
+    let d = CardStyle.numberSize(tile: tile)
+    let circle = horizontal
+      ? CGRect(x: icon.maxX + gap, y: icon.midY - d / 2, width: d, height: d)
+      : CGRect(x: icon.midX - d / 2, y: icon.minY - gap - d, width: d, height: d)
+    if let number {
+      NSColor.labelColor.withAlphaComponent(0.85).setFill()
+      NSBezierPath(ovalIn: circle).fill()
+      let text = NSAttributedString(string: "\(number)", attributes: [
+        .font: NSFont.monospacedDigitSystemFont(ofSize: (d * 0.62).rounded(), weight: .semibold),
+        .foregroundColor: NSColor.windowBackgroundColor,
+      ])
+      let size = text.size()
+      text.draw(at: CGPoint(x: circle.midX - size.width / 2, y: circle.midY - size.height / 2))
+    }
+    guard horizontal, style.titles, !item.title.isEmpty else { return }
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.lineBreakMode = .byTruncatingTail
+    let title = NSAttributedString(string: item.title, attributes: [
+      .font: NSFont.systemFont(ofSize: (tile * 0.28).rounded(), weight: .medium),
+      .foregroundColor: NSColor.labelColor.withAlphaComponent(pressed ? 0.6 : 1),
+      .paragraphStyle: paragraph,
+    ])
+    let height = title.size().height
+    title.draw(with: CGRect(x: circle.maxX + gap, y: icon.midY - height / 2, width: CardStyle.titleWidth(tile: tile), height: height),
+               options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
   }
 
   /// Red count pill on the icon's top-right corner, like the Dock's.

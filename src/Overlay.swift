@@ -111,8 +111,9 @@ final class OverlayManager {
       fullscreen.contains { $0.frame.contains(CGPoint(x: target.icon.midX, y: target.icon.midY)) }
     }
     // Same numbers on the Dock clones that are showing (over a full-screen
-    // app too, once revealed).
-    for app in apps {
+    // app too, once revealed). Always-visible ones are the clones' own:
+    // on cards beside the icons.
+    for app in apps where style == .hold {
       for clone in DockClones.shared.icons(of: app) {
         let inner = switch clone.edge {
         case .bottom: clone.dock.maxY
