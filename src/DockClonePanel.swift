@@ -338,7 +338,7 @@ private final class DockItemView: NSView {
     let paragraph = NSMutableParagraphStyle()
     paragraph.lineBreakMode = .byTruncatingTail
     let title = NSAttributedString(string: item.title, attributes: [
-      .font: NSFont.systemFont(ofSize: (tile * 0.28).rounded(), weight: .medium),
+      .font: NSFont.systemFont(ofSize: CardStyle.titleSize(tile: tile), weight: .medium),
       .foregroundColor: NSColor.labelColor.withAlphaComponent(pressed ? 0.6 : 1),
       .paragraphStyle: paragraph,
     ])

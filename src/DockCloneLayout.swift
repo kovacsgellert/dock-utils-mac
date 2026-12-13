@@ -134,8 +134,11 @@ struct CardStyle: Equatable {
   static func inner(tile: CGFloat) -> CGFloat { (tile * 0.1).rounded() }
   /// Between neighboring cards, so each number clearly goes with one.
   static func spacing(tile: CGFloat) -> CGFloat { (tile * 0.2).rounded() }
-  /// Names are cut to fit, so cards keep their length as titles change.
-  static func titleWidth(tile: CGFloat) -> CGFloat { (tile * 2.6).rounded() }
+  /// Names stay readable on small icons: never under 12 pt.
+  static func titleSize(tile: CGFloat) -> CGFloat { max(12, (tile * 0.34).rounded()) }
+  /// Names are cut to fit, so cards keep their length as titles change:
+  /// about nine characters at least.
+  static func titleWidth(tile: CGFloat) -> CGFloat { max(tile * 2.6, titleSize(tile: tile) * 9).rounded() }
 
   /// A card's slot along the clone: icon and number (then the name, on a
   /// bottom clone), the card's inset around them and half the spacing to
