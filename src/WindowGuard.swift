@@ -4,8 +4,10 @@ import ApplicationServices
 /// Keeps windows out of the Dock clones' area, the way `visibleFrame`
 /// keeps them out of the real Dock's.
 ///
-/// macOS has no API for a second reserved area (see README), so this
-/// watches every app's windows through Accessibility and, after a window is
+/// macOS has no API for a second reserved area (the Dock's own, set with
+/// SkyLight's SLSSetDockRectWithOrientation, only reaches running apps
+/// through a broadcast that only the Dock can send; see README), so this
+/// watches every app's windows through Accessibility and, when a window is
 /// resized or moved, shrinks it if its Dock-side edge ends up at (or within a
 /// tiling margin of) the screen edge while overlapping a clone. That covers the
 /// green-button zoom, double-click-title Fill, Sequoia tiling and window
@@ -87,11 +89,20 @@ final class WindowGuard {
     pendingWindows[pid] = nil
   }
 
-  /// Resizes arrive in bursts while zoom/tiling animate; act once it settles.
+  /// Act at once, so a window a shortcut or window manager put under a
+  /// clone is pulled back before it has been on screen for more than a
+  /// frame or two; and once more after the changes settle, for zoom and
+  /// tiling animations that end under a clone. Not at once while the mouse
+  /// is down: the user is resizing or dragging by hand.
   private func windowChanged(_ window: AXUIElement, moved: Bool) {
     var pid: pid_t = 0
     guard AXUIElementGetPid(window, &pid) == .success else { return }
     let clamp = !(moved && isMouseDragging())
+    if clamp, NSEvent.pressedMouseButtons == 0 {
+      // Our own resize comes back as a notification too: by then the
+      // window clears the clone and clamped() leaves it be.
+      self.clamp(window)
+    }
     if let i = pendingWindows[pid]?.firstIndex(where: { CFEqual($0.window, window) }) {
       pendingWindows[pid]![i].clamp = pendingWindows[pid]![i].clamp || clamp
     } else {

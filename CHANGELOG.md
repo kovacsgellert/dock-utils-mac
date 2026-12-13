@@ -32,6 +32,9 @@
   opens where you last left it instead of centered
 - The menu-bar menu reads Settings… ⌘, and Quit DockUtils ⌘Q
 - config.yml accepts quoted values (`appearance: "dark"`)
+- Keep windows clear of the clones: a window a shortcut or window
+  manager puts under a clone is pulled back at once, instead of 0.15 s
+  after its last move or resize, so it barely shows there
 
 ### Fixed
 
