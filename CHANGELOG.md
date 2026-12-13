@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.0.1
+
+### Fixed
+
+- While the clones replace the Dock, its display no longer keeps a
+  Dock-sized strip reserved: maximized and tiled windows there stopped
+  that far from the Dock's edge. A Dock that starts auto-hidden kept the
+  space the one before it held until told again that auto-hide is on;
+  DockUtils now does that each time the Dock starts
+- Dock restarts (by DockUtils, a crash or `killall Dock`) are noticed
+  again: macOS announces no launch for the Dock
+
 ## 3.0.0
 
 ### New
