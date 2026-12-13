@@ -42,6 +42,8 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     window.contentViewController = tabs
     tabs.fitWindow()
     window.center()
+    // Opens where it was last left, like other apps' settings.
+    window.setFrameAutosaveName("Settings")
   }
 
   @available(*, unavailable)
@@ -465,7 +467,6 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
 
   func show() {
     refreshAll()
-    window?.center()
     // The app is a menu-bar agent (LSUIElement): ordering the window front
     // while the app is inactive parks it *behind* the frontmost app's
     // windows — and with no Dock icon there is no way to click it forward

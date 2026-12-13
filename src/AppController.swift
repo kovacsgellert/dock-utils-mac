@@ -13,6 +13,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   /// Switch targets while Option is held; nil until resolved.
   private var current: [DockApp]?
   private var pendingShow: DispatchWorkItem?
+  /// Checks for a missed release while Control+Option counts as held.
+  private var releaseCheck: Timer?
   /// Kept to remove the item when the user hides it.
   private var statusItem: NSStatusItem?
   private var configWatcher: FileWatcher?
@@ -118,6 +120,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // only the delayed hold overlay needs painting otherwise.
     let apps = DockModel.runningApps()
     current = apps
+    releaseCheck?.invalidate()
+    releaseCheck = Timer.onMain(every: 0.25) { [weak self] _ in self?.hotkey.recheckModifiers() }
     guard !AppConfig.shared.badgesAlwaysVisible else { return }
     // Hold-to-show delay, configurable 0...500 ms: quick Control+Option
     // taps (e.g. Control+Option+letter combos) never flash badges.
@@ -132,6 +136,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   private func optionUp() {
+    releaseCheck?.invalidate()
+    releaseCheck = nil
     pendingShow?.cancel()
     pendingShow = nil
     current = nil
@@ -240,7 +246,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
       header.isEnabled = false
       menu.addItem(header)
       menu.addItem(.separator())
-      let settingsItem = NSMenuItem(title: "Settings…", action: nil, keyEquivalent: "")
+      let settingsItem = NSMenuItem(title: "Settings…", action: nil, keyEquivalent: ",")
       settingsItem.target = settings
       settingsItem.action = #selector(SettingsWindowController.showFromMenu(_:))
       menu.addItem(settingsItem)
@@ -249,7 +255,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
       menu.addItem(bringBack)
       bringBackDockItem = bringBack
       menu.addItem(.separator())
-      menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+      menu.addItem(NSMenuItem(title: "Quit DockUtils", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
       menu.delegate = self
       item.menu = menu
       statusItem = item

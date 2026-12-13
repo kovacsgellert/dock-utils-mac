@@ -54,6 +54,16 @@ final class HotkeyManager {
     return true
   }
 
+  /// The tap misses a release while Secure Event Input is on (password
+  /// fields) or while macOS has it switched off for being slow: compare
+  /// with the keyboard's real state, and catch up.
+  func recheckModifiers() {
+    let down = Self.isOptionOnly(CGEventSource.flagsState(.combinedSessionState))
+    guard down != optionHeld else { return }
+    optionHeld = down
+    down ? onOptionDown?() : onOptionUp?()
+  }
+
   fileprivate func handle(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
     let pass = Unmanaged.passUnretained(event)
     switch type {

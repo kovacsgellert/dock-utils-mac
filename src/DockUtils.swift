@@ -63,6 +63,7 @@ struct DockUtils {
   static func runDaemon() {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
+    app.mainMenu = MainMenu.make()
     // NSApplication holds its delegate weakly: this local keeps the
     // controller alive for as long as app.run() runs.
     let controller = AppController()
