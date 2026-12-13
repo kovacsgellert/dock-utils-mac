@@ -6,16 +6,18 @@
 
 - Widgets: battery level, CPU usage and memory usage. Click battery for
   Battery settings, CPU or memory for Activity Monitor; hover for details
-- Widgets per display: Settings → Widgets → pick a display and turn on
+- Widgets per display: Settings → Icons & Widgets → pick a display and turn on
   Different widgets on this display. Stored in config.yml after the
   display's placement: `bottom, widgets clock calendar trash`
 - Always-visible badges on the Dock clones: each running app on a card
   with its number next to its icon (below it on a side clone), and on
-  bottom clones optionally its name or window title (Settings → Dock Shortcuts → Show app names and window titles,
+  bottom clones optionally its name or window title (Settings → Shortcuts → Show app names and window titles,
   `badges_show_titles` in config.yml)
 
 ### Changed
 
+- Settings has four tabs instead of six: General (with About), Shortcuts,
+  Dock Clones, and Icons & Widgets (widgets and window icons together)
 - The calendar widget shows the weekday and date on one line along a
   bottom clone
 - Removing a widget from a clone's menu takes it off that clone only

@@ -61,7 +61,7 @@ Optional, off by default: **Settings → Dock Clones → Show Dock clones on oth
 - Right-click (or Control-click) an app for a menu like the Dock's: its windows (pick one to bring it forward), Options → Show in Finder, Show All Windows, Hide/Show and Quit, with Hide Others and Force Quit while holding Option. Right-click the separator for DockUtils Settings or Dock Settings. Drop files on an app to open them with it, or on the Trash to move them there.
 - Light or dark like the real Dock: the clones follow the system appearance, not DockUtils' own Appearance setting.
 - Follows Dock changes, display connect/disconnect and rearrangement, and the real Dock moving between displays.
-- The number badges (hold Control+Option, or always visible) show on the clones too, so Control+Option+number works from whichever display you're looking at. Always visible, they sit on cards: each running app's icon with its number beside it on a bottom clone, and below it on a side clone. With **Show app names and window titles** (Settings → Dock Shortcuts), bottom clones' cards add the app's name, or a window icon's window title, cut to fit; side clones keep their width and show no names. A card is longer than an icon along the clone.
+- The number badges (hold Control+Option, or always visible) show on the clones too, so Control+Option+number works from whichever display you're looking at. Always visible, they sit on cards: each running app's icon with its number beside it on a bottom clone, and below it on a side clone. With **Show app names and window titles** (Settings → Shortcuts), bottom clones' cards add the app's name, or a window icon's window title, cut to fit; side clones keep their width and show no names. A card is longer than an icon along the clone.
 - **Keep windows clear of the clones** (on by default): zoomed, filled and tiled windows stop at a clone's edge, as they do at the real Dock.
 
 How windows are kept clear: the real Dock reserves space by shrinking `NSScreen.visibleFrame`, which window managers, zoom and tiling size windows to, and there's no public API to reserve more. SkyLight's private `SLSSetDockRectWithOrientation` sets the Dock's reserved rect (one for all displays; every display it crosses loses that band), and DockUtils could set it, but running apps only take the new value from the broadcast (window-server notification 1201) the Dock sends after setting it, and the window server delivers that only from the Dock: only apps launched afterwards would see it. Instead, DockUtils watches other apps' windows through Accessibility (`kAXWindowResizedNotification`, `kAXWindowMovedNotification`) and shrinks a window whose edge is at (or within a 16 pt tiling margin of) the screen edge under a clone: at once, and again once a resize or move settles (for animated zoom and tiling). Window managers often only move a window into a same-sized tile, so moves count too, but mouse drags don't, so you can still drag windows over a clone. The catch: a window a shortcut puts under a clone shows there for a frame or two (longer with an animated zoom or tile) before it's pulled back.
@@ -96,7 +96,7 @@ Limitations: the Dock restarts (a second without it) each time it's hidden or br
 
 ## Widgets
 
-**Settings → Widgets** (or `dock_clones_widgets` in config.yml) sets what the Dock clones show after their separator, in the list's order (the top row comes first: leftmost on a bottom clone, topmost on a side one). Check the ones you want and drag rows to reorder them:
+**Settings → Icons & Widgets** (or `dock_clones_widgets` in config.yml) sets what the Dock clones show after their separator, in the list's order (the top row comes first: leftmost on a bottom clone, topmost on a side one). Check the ones you want and drag rows to reorder them:
 
 - **Folders from the Dock:** the Dock's own folders and stacks (Downloads…), as on the Dock.
 - **Trash:** as on the Dock; drop files on it to move them to the Trash.
@@ -108,13 +108,13 @@ Limitations: the Dock restarts (a second without it) each time it's hidden or br
 
 Widgets take more room along the clone than an icon, so the digits stay large: wider on a bottom clone, taller on a side one. Hover the clock or calendar for the full date. Readings are only taken while a widget shows them.
 
-**Per display:** pick a display at the top of Settings → Widgets and turn on **Different widgets on this display** to give its clone a list of its own (starting as a copy of All Displays'). Displays without their own list show All Displays'.
+**Per display:** pick a display in the Widgets section of Settings → Icons & Widgets and turn on **Different widgets on this display** to give its clone a list of its own (starting as a copy of All Displays'). Displays without their own list show All Displays'.
 
 Right-click a widget to open its app, for its settings (Date & Time, Battery), Remove from Dock or Widget Settings. With more than one clone, Remove from Dock takes it off that clone only (giving that display its own list). Widgets have no shortcut numbers. By default the clones show the Dock's folders and Trash, as before.
 
 ## Window icons
 
-Optional, per app: **Settings → Window Icons → Add App…** (or `window_icons_apps: com.microsoft.VSCode, …`) gives each window of the chosen apps its own icon on the Dock clones. With three VS Code windows open you get three icons side by side: VS Code's own, then one for each other window. Needs Dock clones; [replace the macOS Dock](#replacing-the-dock) to have them on every display.
+Optional, per app: **Settings → Icons & Widgets → Add App…** (or `window_icons_apps: com.microsoft.VSCode, …`) gives each window of the chosen apps its own icon on the Dock clones. With three VS Code windows open you get three icons side by side: VS Code's own, then one for each other window. Needs Dock clones; [replace the macOS Dock](#replacing-the-dock) to have them on every display.
 
 - Each window icon has the app's icon and its window's title as its label, and gets its own shortcut number (Control+Option+number), counted in the clones' order.
 - Clicking it, or pressing its number, brings that window forward. Right-click it for **Close Window**, or **Remove from Dock** to leave that window without an icon until it's closed.

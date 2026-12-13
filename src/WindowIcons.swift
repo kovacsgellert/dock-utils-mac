@@ -8,7 +8,7 @@ import ApplicationServices
 private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
 
 /// Window icons: on the Dock clones, every window but one of the apps
-/// chosen in Settings → Window Icons gets an icon of its own, right after
+/// chosen in Settings → Icons & Widgets gets an icon of its own, right after
 /// the app's icon. The app's icon stands for one window (the oldest,
 /// while it's open). They're items of the clones only (see
 /// `withWindowIcons`), numbered for the shortcuts in that order; the real

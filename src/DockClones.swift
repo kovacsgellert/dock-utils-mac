@@ -347,7 +347,7 @@ final class DockClones {
     return menu
   }
 
-  /// Settings → Widgets, on this clone's display.
+  /// Settings → Icons & Widgets, on this clone's display.
   private func showWidgetSettings(display id: CGDirectDisplayID) {
     let uuid = NSScreen.screens.first { $0.displayID == id }?.displayUUID
     SettingsWindowController.shared.showWidgets(display: panels.count > 1 ? uuid : nil)

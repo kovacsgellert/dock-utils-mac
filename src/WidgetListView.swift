@@ -1,6 +1,6 @@
 import Cocoa
 
-/// Settings → Widgets: what goes after the clones' separator. One row per
+/// Settings → Icons & Widgets: what goes after the clones' separator. One row per
 /// widget with a checkbox; drag rows to reorder. Checked rows, top to
 /// bottom, are the clones' order.
 final class WidgetListView: NSView, NSTableViewDataSource, NSTableViewDelegate {

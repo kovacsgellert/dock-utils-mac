@@ -1,7 +1,7 @@
 import Cocoa
 
 /// What can go after the Dock clones' separator, in the order chosen in
-/// Settings → Widgets (`dock_clones_widgets` in config.yml, or a
+/// Settings → Icons & Widgets (`dock_clones_widgets` in config.yml, or a
 /// display's own list: see `CloneDisplay.widgets`).
 enum WidgetSlot: String, CaseIterable {
   /// The Dock's own folders and stacks (Downloads…), as on the Dock.

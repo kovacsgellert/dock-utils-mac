@@ -3,8 +3,8 @@ import ApplicationServices
 import ServiceManagement
 
 /// Settings window, macOS System Settings style: toolbar tabs (General,
-/// Dock Shortcuts, Dock Clones, About) with grouped boxes. The window
-/// resizes to each tab's content. Always used from the main thread.
+/// Shortcuts, Dock Clones, Icons & Widgets) with grouped boxes. The window
+/// is as tall as the tallest tab. Always used from the main thread.
 final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   private var loginSwitch: NSSwitch!
   private var loginErrorLabel: NSTextField!
@@ -32,6 +32,8 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   private var widgetDisplays: [(uuid: String, name: String)] = []
   /// The display whose widgets are shown; nil: every display's.
   private var widgetDisplay: String?
+
+  static let itemsTab = "Icons & Widgets"
 
   /// Content width of every tab.
   private static let width: CGFloat = 460
@@ -63,12 +65,11 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
 
   private func buildUI() {
     tabs.tabStyle = .toolbar
-    tabs.addTabViewItem(tab("General", symbol: "gearshape", page: [permissionBanner()] + generalPage()))
-    tabs.addTabViewItem(tab("Dock Shortcuts", symbol: "keyboard", page: [permissionBanner()] + shortcutsPage()))
+    tabs.addTabViewItem(tab("General", symbol: "gearshape", page: [permissionBanner()] + generalPage() + aboutPage()))
+    tabs.addTabViewItem(tab("Shortcuts", symbol: "keyboard", page: [permissionBanner()] + shortcutsPage()))
     tabs.addTabViewItem(tab("Dock Clones", symbol: "rectangle.on.rectangle", page: [permissionBanner()] + clonesPage()))
-    tabs.addTabViewItem(tab("Window Icons", symbol: "macwindow.on.rectangle", page: [permissionBanner()] + windowIconsPage()))
-    tabs.addTabViewItem(tab("Widgets", symbol: "clock", page: [permissionBanner()] + widgetsPage()))
-    tabs.addTabViewItem(tab("About", symbol: "info.circle", page: [permissionBanner()] + aboutPage()))
+    // What the clones show besides the Dock's own items.
+    tabs.addTabViewItem(tab(Self.itemsTab, symbol: "square.grid.2x2", page: [permissionBanner()] + widgetsPage() + windowIconsPage()))
 
     refreshAll()
     NotificationCenter.default.addObserver(
@@ -198,11 +199,11 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     addAppPopup.menu?.delegate = self
     addAppPopup.addItem(withTitle: "Add App…")
     return [
-      hint("On the Dock clones, every window of these apps gets its own icon, right after the app's, with its own shortcut number. The app's icon stands for one window. Right-click a window's icon to close the window, or to take its icon away until it closes. Needs Dock clones."),
-      section(title: "Apps", rows: [
+      section(title: "Window Icons", rows: [
         (nil, windowAppsList),
         (nil, addAppPopup),
       ]),
+      hint("Every window of these apps gets its own icon, right after the app's, with its own shortcut number. The app's icon stands for one window. Right-click a window's icon to close the window, or to take its icon away until it closes."),
     ]
   }
 
@@ -215,12 +216,13 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     widgetOwnSwitch.action = #selector(widgetOwnToggled(_:))
     widgetList.onChange = { [weak self] slots in self?.widgetsChosen(slots) }
     return [
-      hint("Choose what the Dock clones show after their separator: the Dock's folders and Trash, the time and date, battery, CPU and memory use. Drag rows to change the order. A display can have its own. Needs Dock clones."),
-      section(title: "Display", rows: [
+      hint("What the Dock clones show besides the Dock's apps. Needs Dock clones."),
+      section(title: "Widgets", rows: [
         ("Widgets for", widgetDisplayPopup),
         ("Different widgets on this display", widgetOwnSwitch),
+        (nil, widgetList),
       ]),
-      section(title: "After the Separator", rows: [(nil, widgetList)]),
+      hint("After the clones' separator, top row first: the Dock's folders and Trash, the time and date, battery, CPU and memory use. Drag rows to change the order."),
     ]
   }
 
@@ -426,7 +428,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     repoLink.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(openRepo(_:))))
     titleStack.addArrangedSubview(repoLink)
     header.addArrangedSubview(titleStack)
-    return [header]
+    return [section(title: "About", rows: [(nil, header)])]
   }
 
   /// One tab: its views stacked top to bottom at the window's width.
@@ -582,7 +584,7 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   /// display's).
   func showWidgets(display uuid: String?) {
     widgetDisplay = uuid
-    show(tab: "Widgets")
+    show(tab: Self.itemsTab)
   }
 
   /// Open on one tab, by its label.
