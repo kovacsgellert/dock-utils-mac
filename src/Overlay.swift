@@ -73,7 +73,7 @@ final class OverlayManager {
   /// a hold overlay apart from persistent mini-badges.
   private(set) var styleShown: BadgeStyle?
   private static let holdSize: CGFloat = 28
-  private static let persistentSize: CGFloat = 20
+  private static let persistentSize: CGFloat = 23
   /// Inset of persistent badges from the icon corner (keeps them on the icon).
   private static let cornerInset: CGFloat = 2
   private static let gap: CGFloat = 8

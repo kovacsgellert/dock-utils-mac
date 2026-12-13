@@ -127,7 +127,7 @@ struct CardStyle: Equatable {
     style != nil && item.kind == .app && item.isRunning
   }
 
-  static func numberSize(tile: CGFloat) -> CGFloat { (tile * 0.46).rounded() }
+  static func numberSize(tile: CGFloat) -> CGFloat { (tile * 0.56).rounded() }
   /// Inside a card, around its icon and number.
   static func inset(tile: CGFloat) -> CGFloat { (tile * 0.1).rounded() }
   /// Between the icon and its number, which belong together.
