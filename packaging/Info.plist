@@ -27,6 +27,11 @@
   <!-- Menu-bar agent: no Dock icon, lives in the menu bar while running. -->
   <key>LSUIElement</key>
   <true/>
+  <!-- The weather widget, when no city is set. -->
+  <key>NSLocationUsageDescription</key>
+  <string>The weather widget shows the weather where you are. Your approximate location is sent to Open-Meteo.com. You can set a city in Settings instead.</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>The weather widget shows the weather where you are. Your approximate location is sent to Open-Meteo.com. You can set a city in Settings instead.</string>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>

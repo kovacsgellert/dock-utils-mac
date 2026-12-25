@@ -140,6 +140,26 @@ struct CardStyle: Equatable {
   /// about nine characters at least.
   static func titleWidth(tile: CGFloat) -> CGFloat { max(tile * 2.6, titleSize(tile: tile) * 9).rounded() }
 
+  /// The card in an item's slot: centered across the bar, half the spacing
+  /// to each neighbor along it.
+  static func rect(in bounds: CGRect, tile: CGFloat, horizontal: Bool) -> CGRect {
+    let half = spacing(tile: tile) / 2
+    let thick = tile + 2 * inset(tile: tile)
+    return horizontal
+      ? CGRect(x: bounds.minX + half, y: bounds.midY - thick / 2, width: bounds.width - 2 * half, height: thick)
+      : CGRect(x: bounds.midX - thick / 2, y: bounds.minY + half, width: thick, height: bounds.height - 2 * half)
+  }
+
+  /// Set off from the clone's glass by its fill, with a hairline edge.
+  static func draw(_ card: CGRect, tile: CGFloat, fill: CGFloat, edge: CGFloat) {
+    let shape = NSBezierPath(roundedRect: card.insetBy(dx: 0.5, dy: 0.5), xRadius: tile * 0.24, yRadius: tile * 0.24)
+    NSColor.labelColor.withAlphaComponent(fill).setFill()
+    shape.fill()
+    NSColor.labelColor.withAlphaComponent(edge).setStroke()
+    shape.lineWidth = 1
+    shape.stroke()
+  }
+
   /// A card's slot along the clone: icon and number (then the name, on a
   /// bottom clone), the card's inset around them and half the spacing to
   /// each neighbor.

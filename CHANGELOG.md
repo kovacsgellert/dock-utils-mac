@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.1.0
+
+### New
+
+- Pomodoro timer widget: click to start or pause; the card's edge runs
+  out with the time. A sound and a notification when a focus or break
+  ends. Lengths in Settings → Icons & Widgets (`pomodoro_minutes` in
+  config.yml)
+- Weather widget: temperature and conditions where your Mac is, or in a
+  city set in Settings → Icons & Widgets (`weather_location`). Data from
+  Open-Meteo.com, asked for only while the widget is on a clone
+
+### Changed
+
+- Each widget sits on a card of its own, so neighbors no longer run
+  together. On side clones the battery, CPU and memory percentages are a
+  little smaller to fit
+
 ## 3.0.1
 
 ### Fixed

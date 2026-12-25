@@ -260,6 +260,9 @@ private final class DockItemView: NSView {
       clockObservers.append(NotificationCenter.default.observeOnMain(name, jump))
     }
     clockObservers.append(NSWorkspace.shared.notificationCenter.observeOnMain(NSWorkspace.didWakeNotification, jump))
+    if item.kind == .widget(.weather) || item.kind == .widget(.timer) {
+      clockObservers.append(NotificationCenter.default.observeOnMain(.widgetReadingsChanged) { [weak self] _ in self?.needsDisplay = true })
+    }
   }
 
   /// A redraw now, then on every minute.
@@ -305,19 +308,8 @@ private final class DockItemView: NSView {
   /// number beside it (below it on a side clone), then on a bottom clone
   /// the app's name or the window's title.
   private func drawCard(_ style: CardStyle, icon: CGRect) {
-    let inset = CardStyle.inset(tile: tile)
-    let half = CardStyle.spacing(tile: tile) / 2
     let horizontal = edge == .bottom
-    let card = horizontal
-      ? CGRect(x: bounds.minX + half, y: icon.minY - inset, width: bounds.width - 2 * half, height: tile + 2 * inset)
-      : CGRect(x: icon.minX - inset, y: bounds.minY + half, width: tile + 2 * inset, height: bounds.height - 2 * half)
-    // Clearly set off from the clone's glass, with a hairline edge.
-    let shape = NSBezierPath(roundedRect: card.insetBy(dx: 0.5, dy: 0.5), xRadius: tile * 0.24, yRadius: tile * 0.24)
-    NSColor.labelColor.withAlphaComponent(pressed ? 0.26 : 0.16).setFill()
-    shape.fill()
-    NSColor.labelColor.withAlphaComponent(0.18).setStroke()
-    shape.lineWidth = 1
-    shape.stroke()
+    CardStyle.draw(CardStyle.rect(in: bounds, tile: tile, horizontal: horizontal), tile: tile, fill: pressed ? 0.26 : 0.16, edge: 0.18)
 
     let inner = CardStyle.inner(tile: tile)
     let d = CardStyle.numberSize(tile: tile)
