@@ -11,6 +11,8 @@ enum WidgetSlot: String, CaseIterable {
   case battery
   case cpu
   case memory
+  case weather
+  case timer
   case trash
 
   /// What the clones showed before widgets: the Dock's own right side.
@@ -29,6 +31,8 @@ enum WidgetSlot: String, CaseIterable {
     case .battery: return "Battery"
     case .cpu: return "CPU Usage"
     case .memory: return "Memory Usage"
+    case .weather: return "Weather"
+    case .timer: return "Pomodoro Timer"
     case .trash: return "Trash"
     }
   }
@@ -41,6 +45,8 @@ enum WidgetSlot: String, CaseIterable {
     case .battery: return "battery.75percent"
     case .cpu: return "cpu"
     case .memory: return "memorychip"
+    case .weather: return "cloud.sun"
+    case .timer: return "timer"
     case .trash: return "trash"
     }
   }
@@ -52,6 +58,8 @@ enum WidgetSlot: String, CaseIterable {
     case .battery: return .battery
     case .cpu: return .cpu
     case .memory: return .memory
+    case .weather: return .weather
+    case .timer: return .timer
     case .folders, .trash: return nil
     }
   }
@@ -68,7 +76,7 @@ enum WidgetSlot: String, CaseIterable {
 
 /// A live item of the clones' own: drawn by DockUtils, not read from the Dock.
 enum DockWidget: Equatable {
-  case clock, calendar, battery, cpu, memory
+  case clock, calendar, battery, cpu, memory, weather, timer
 
   var title: String {
     switch self {
@@ -77,16 +85,20 @@ enum DockWidget: Equatable {
     case .battery: return "Battery"
     case .cpu: return "CPU"
     case .memory: return "Memory"
+    case .weather: return "Weather"
+    case .timer: return "Pomodoro Timer"
     }
   }
 
-  /// The app a click opens; the battery opens its settings instead.
+  /// The app a click opens; the battery opens its settings instead, and
+  /// the timer starts or pauses.
   var appBundleID: String? {
     switch self {
     case .clock: return "com.apple.clock"
     case .calendar: return "com.apple.iCal"
     case .cpu, .memory: return "com.apple.ActivityMonitor"
-    case .battery: return nil
+    case .weather: return "com.apple.weather"
+    case .battery, .timer: return nil
     }
   }
 
@@ -97,7 +109,7 @@ enum DockWidget: Equatable {
       return ("Date & Time Settings…", URL(string: "x-apple.systempreferences:com.apple.Date-Time-Settings.extension")!)
     case .battery:
       return ("Battery Settings…", URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!)
-    case .cpu, .memory:
+    case .cpu, .memory, .weather, .timer:
       return nil
     }
   }
@@ -121,14 +133,20 @@ enum DockWidget: Equatable {
       let f = ByteCountFormatter()
       f.countStyle = .memory
       return "Memory \(f.string(fromByteCount: Int64(m.used))) of \(f.string(fromByteCount: Int64(m.total))) used"
+    case .weather:
+      return r.weather.hoverTitle
+    case .timer:
+      return r.timer.hoverTitle(at: r.date)
     }
   }
 
   /// How often the face changes: on the minute for the time and date (the
-  /// date at midnight), every few seconds for the readings.
+  /// date at midnight), every few seconds for the readings. The weather
+  /// and the timer also redraw on `.widgetReadingsChanged`: this only has
+  /// the weather check whether it's due for an update.
   var redrawInterval: TimeInterval {
     switch self {
-    case .clock, .calendar: return 60
+    case .clock, .calendar, .weather, .timer: return 60
     case .battery: return 10
     case .cpu, .memory: return 2
     }
@@ -142,6 +160,8 @@ struct WidgetReadings {
   var cpu: Double?
   var memoryBytes: (used: UInt64, total: UInt64)?
   var battery: SystemStats.Battery?
+  var weather = Weather.State()
+  var timer = Pomodoro()
 
   var memory: Double? {
     memoryBytes.map { $0.total > 0 ? Double($0.used) / Double($0.total) : 0 }
@@ -155,6 +175,8 @@ struct WidgetReadings {
     case .battery: r.battery = SystemStats.battery()
     case .cpu: r.cpu = SystemStats.cpu()
     case .memory: r.memoryBytes = SystemStats.memory()
+    case .weather: r.weather = Weather.shared.current()
+    case .timer: r.timer = PomodoroTimer.shared.state
     }
     return r
   }
@@ -204,8 +226,8 @@ extension DockSnapshot {
   }
 }
 
-/// The widgets' faces, drawn straight on the clone's glass like the menu
-/// bar's: digits, short labels and a battery gauge. One line along a
+/// The widgets' faces, each on a card of its own so neighbors stay apart:
+/// digits, short labels, a battery gauge and a weather symbol. One line along a
 /// bottom clone (wider than an icon); stacked lines on a side clone
 /// (taller than one).
 enum WidgetText {
@@ -216,6 +238,8 @@ enum WidgetText {
     case text(String, Role, size: CGFloat)
     /// A battery outline filled to `level`, `height` tall.
     case battery(level: Double?, charging: Bool, height: CGFloat)
+    /// An SF Symbol, `height` tall in a box of one width for all.
+    case symbol(String, height: CGFloat)
   }
 
   typealias Line = [Piece]
@@ -252,11 +276,22 @@ enum WidgetText {
     case (.battery, true):
       return [[gauge(r.battery, height: tile * 0.34), .text(percent(r.battery?.level), .main, size: tile * 0.5)]]
     case (.battery, false):
-      return [[gauge(r.battery, height: tile * 0.3)], [.text(percent(r.battery?.level), .main, size: tile * 0.42)]]
+      return [[gauge(r.battery, height: tile * 0.3)], [.text(percent(r.battery?.level), .main, size: tile * 0.36)]]
     case (.cpu, true), (.memory, true):
       return [[.text(label(widget), .minor, size: tile * 0.3), .text(percent(value(widget, r)), .main, size: tile * 0.5)]]
     case (.cpu, false), (.memory, false):
-      return [[.text(label(widget), .minor, size: tile * 0.24)], [.text(percent(value(widget, r)), .main, size: tile * 0.42)]]
+      return [[.text(label(widget), .minor, size: tile * 0.24)], [.text(percent(value(widget, r)), .main, size: tile * 0.36)]]
+    case (.weather, true):
+      return [[.symbol(r.weather.symbol, height: tile * 0.46), .text(degrees(r.weather), .main, size: tile * 0.5)]]
+    case (.weather, false):
+      return [[.symbol(r.weather.symbol, height: tile * 0.42)], [.text(degrees(r.weather), .main, size: tile * 0.36)]]
+    case (.timer, true):
+      return [[.text(r.timer.label, .minor, size: tile * 0.3), .text(Pomodoro.clock(r.timer.secondsLeft(at: date)), .main, size: tile * 0.5)]]
+    case (.timer, false):
+      return [
+        [.text(r.timer.label, .minor, size: tile * 0.22)],
+        [.text(Pomodoro.clock(r.timer.secondsLeft(at: date)), .main, size: tile * 0.36)],
+      ]
     }
   }
 
@@ -270,6 +305,10 @@ enum WidgetText {
 
   private static func value(_ widget: DockWidget, _ r: WidgetReadings) -> Double? {
     widget == .cpu ? r.cpu : r.memory
+  }
+
+  private static func degrees(_ weather: Weather.State) -> String {
+    weather.report.map { Weather.Report.degrees($0.temperature) } ?? "–"
   }
 
   private static func gauge(_ battery: SystemStats.Battery?, height: CGFloat) -> Piece {
@@ -311,6 +350,8 @@ enum WidgetText {
       return (string(text, role, size: size).size().width, f.ascender, -f.descender)
     case let .battery(_, _, height):
       return (batteryWidth(height), height, 0)
+    case let .symbol(_, height):
+      return (height * 1.25, height * 0.92, height * 0.08)
     }
   }
 
@@ -322,6 +363,7 @@ enum WidgetText {
       switch piece {
       case let .text(_, _, size): return size
       case let .battery(_, _, height): return height * 1.4
+      case let .symbol(_, height): return height * 0.6
       }
     }
     return (sizes.max() ?? 0) * 0.24
@@ -361,6 +403,22 @@ enum WidgetText {
       for value in [1, 0.88] {
         samples.append(WidgetReadings(cpu: value, memoryBytes: (UInt64(value * 100), 100)))
       }
+    case .weather:
+      // -28° and, in Fahrenheit, 111°.
+      for celsius in [-28.0, 44] {
+        let report = Weather.Report(temperature: celsius, feelsLike: celsius, code: 0, isDay: true)
+        samples.append(WidgetReadings(weather: .init(report: report)))
+      }
+    case .timer:
+      // Two-digit minutes, under each label.
+      let date = Date()
+      var timer = Pomodoro(lengths: .init(focus: 88, shortBreak: 88))
+      samples.append(WidgetReadings(date: date, timer: timer))
+      timer.toggle(at: date)
+      timer.toggle(at: date)
+      samples.append(WidgetReadings(date: date, timer: timer))
+      timer.skip(at: date)
+      samples.append(WidgetReadings(date: date, timer: timer))
     }
     var size = CGSize.zero
     for r in samples {
@@ -371,19 +429,29 @@ enum WidgetText {
     return CGSize(width: ceil(size.width), height: ceil(size.height))
   }
 
-  /// The widget's slot along the clone: its face plus room on both sides,
-  /// never shorter than an icon's.
+  /// Between the face and its card's ends. Less on a side clone, where the
+  /// lines' own ascent and descent add to it.
+  private static func cardPadding(tile: CGFloat, horizontal: Bool) -> CGFloat { tile * (horizontal ? 0.22 : 0.12) }
+
+  /// The widget's slot along the clone: its face, the card's room around
+  /// it and half the spacing to each neighbor; never shorter than an icon's.
   static func slotLength(_ widget: DockWidget, tile: CGFloat, horizontal: Bool) -> CGFloat {
     let size = maxSize(widget, tile: tile, horizontal: horizontal)
-    return max(DockCloneLayout.slot(tile: tile), (horizontal ? size.width : size.height) + tile * 0.4)
+    return max(DockCloneLayout.slot(tile: tile), (horizontal ? size.width : size.height)
+      + 2 * cardPadding(tile: tile, horizontal: horizontal) + CardStyle.spacing(tile: tile))
   }
 
-  /// Draws the face centered in `rect`, faded while pressed.
+  /// Draws the card and the face centered on it, faded while pressed. The
+  /// card is fainter than a running app's: apps come first.
   @MainActor
   static func draw(_ widget: DockWidget, in rect: CGRect, tile: CGFloat, horizontal: Bool, pressed: Bool,
                    readings: WidgetReadings? = nil) {
-    let lines = lines(widget, readings ?? .now(for: widget), tile: tile, horizontal: horizontal)
+    let readings = readings ?? .now(for: widget)
+    let lines = lines(widget, readings, tile: tile, horizontal: horizontal)
     let alpha: CGFloat = pressed ? 0.5 : 1
+    let card = CardStyle.rect(in: rect, tile: tile, horizontal: horizontal)
+    CardStyle.draw(card, tile: tile, fill: pressed ? 0.18 : 0.09, edge: 0.12)
+    if widget == .timer { drawRing(readings.timer, at: readings.date, on: card, tile: tile, alpha: alpha) }
     var y = rect.midY + lines.map { height($0).total }.reduce(0, +) / 2
     for line in lines {
       let (total, descent) = height(line)
@@ -398,10 +466,48 @@ enum WidgetText {
           s.draw(at: CGPoint(x: x, y: baseline + font(role, size: size).descender))
         case let .battery(level, charging, height):
           drawBattery(level: level, charging: charging, in: CGRect(x: x, y: baseline, width: batteryWidth(height), height: height), alpha: alpha)
+        case let .symbol(name, height):
+          drawSymbol(name, in: CGRect(x: x, y: baseline - height * 0.08, width: metrics(piece).width, height: height), alpha: alpha)
         }
         x += metrics(piece).width + gap(line)
       }
     }
+  }
+
+  /// What's left of the timer's phase, along the card's edge: it runs out
+  /// clockwise back to the top. Red for focus, green for a break, gray
+  /// while paused; none before a focus is started.
+  private static func drawRing(_ timer: Pomodoro, at now: Date, on card: CGRect, tile: CGFloat, alpha: CGFloat) {
+    guard timer.status != .ready else { return }
+    let color: NSColor = !timer.isRunning ? .secondaryLabelColor : timer.phase == .focus ? .systemRed : .systemGreen
+    let line = max(1.5, tile * 0.05)
+    let r = card.insetBy(dx: line / 2, dy: line / 2)
+    let radius = tile * 0.24 - line / 2
+    // From the top's middle, counterclockwise, so the end that moves as
+    // time passes goes clockwise around the card.
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: r.midX, y: r.maxY))
+    let corners = [CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY)]
+    for (i, corner) in corners.enumerated() {
+      path.addArc(tangent1End: corner, tangent2End: i < 3 ? corners[i + 1] : CGPoint(x: r.midX, y: r.maxY), radius: radius)
+    }
+    path.closeSubpath()
+    let length = 2 * (r.width + r.height) - 8 * radius + 2 * .pi * radius
+    let ring = NSBezierPath(cgPath: path)
+    ring.lineWidth = line
+    ring.setLineDash([length * timer.fractionLeft(at: now), length], count: 2, phase: 0)
+    color.withAlphaComponent(color.alphaComponent * alpha).setStroke()
+    ring.stroke()
+  }
+
+  private static func drawSymbol(_ name: String, in r: CGRect, alpha: CGFloat) {
+    let config = NSImage.SymbolConfiguration(pointSize: r.height, weight: .medium)
+      .applying(.init(paletteColors: [.labelColor]))
+    guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return }
+    let scale = min(r.width / image.size.width, r.height / image.size.height)
+    let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+    image.draw(in: CGRect(x: r.midX - size.width / 2, y: r.midY - size.height / 2, width: size.width, height: size.height),
+               from: .zero, operation: .sourceOver, fraction: alpha)
   }
 
   /// Like the menu bar's: an outline with a nub, filled to the level;

@@ -205,6 +205,10 @@ final class DockClones {
       if let url = item.url { NSWorkspace.shared.open(url) }
     case .trash:
       NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory() + "/.Trash"))
+    case .widget(.timer):
+      PomodoroTimer.shared.toggle()
+    case .widget(.weather) where Weather.shared.state.needsPlace:
+      SettingsWindowController.shared.showWidgets(display: nil)
     case let .widget(widget):
       if let app = widget.appBundleID.flatMap(NSWorkspace.shared.urlForApplication(withBundleIdentifier:)) {
         NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
@@ -323,7 +327,24 @@ final class DockClones {
     case let .widget(widget):
       if let app = widget.appBundleID.flatMap(NSWorkspace.shared.urlForApplication(withBundleIdentifier:)) {
         let name = FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
-        add("Open \(name)") { [weak self] in self?.click(item) }
+        add("Open \(name)") { NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration()) }
+      }
+      if widget == .timer {
+        let timer = PomodoroTimer.shared.state
+        let paused = if case .paused = timer.status { true } else { false }
+        add(timer.isRunning ? "Pause" : paused ? "Continue" : "Start Focus") { PomodoroTimer.shared.toggle() }
+        add(timer.phase == .focus ? "Skip to Break" : "Skip Break") { PomodoroTimer.shared.skip() }
+        if !timer.isUntouched { add("Reset") { PomodoroTimer.shared.reset() } }
+      }
+      if widget == .weather {
+        add("Refresh") { Weather.shared.refresh() }
+        if Weather.shared.state.problem == .locationDenied {
+          add("Location Settings…") {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!)
+          }
+        }
+        // Their license asks for the credit.
+        add("Weather Data by Open-Meteo.com") { NSWorkspace.shared.open(URL(string: "https://open-meteo.com/")!) }
       }
       if let settings = widget.settings {
         add(settings.title) { NSWorkspace.shared.open(settings.url) }

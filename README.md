@@ -23,7 +23,7 @@ Small utilities for the macOS Dock: a keyboard app switcher, Dock clones for you
 - **Replace the macOS Dock:** hide the real Dock and use a clone on its display too. The Dock comes back when you turn it off, quit DockUtils or press Command+Option+D, and by itself if DockUtils crashes.
 
 **Widgets** (on the Dock clones)
-- Choose what goes after the clones' separator, in your order: the Dock's folders, Trash, the time, today's date, battery level, CPU and memory use, in large digits.
+- Choose what goes after the clones' separator, in your order: the Dock's folders, Trash, the time, today's date, battery level, CPU and memory use, the weather and a Pomodoro timer, in large digits.
 - The same everywhere, or different on each display.
 
 **Window icons** (off by default, chosen per app; on the Dock clones)
@@ -104,9 +104,11 @@ Limitations: the Dock restarts (a second without it) each time it's hidden or br
 - **Calendar:** today's date: weekday and date on one line along a bottom clone (SUN 13 Dec), stacked on a side one. Click to open Calendar.
 - **Battery:** a gauge and the charge (green while plugged in, red when low). Hover for time left or charging; click for Battery settings. Only on Macs with a battery.
 - **CPU Usage:** all cores' combined use, updated every 2 seconds. Click to open Activity Monitor.
+- **Weather:** the temperature and conditions, updated every 15 minutes, in the unit macOS is set to. Hover for what it feels like and the day's high and low; click to open Weather. Shows where your Mac is (macOS asks for permission) or the city set under **Weather for** (`weather_location`). [Weather data by Open-Meteo.com](https://open-meteo.com/).
+- **Pomodoro Timer:** click to start, pause and continue. 25 minutes of focus, then a 5-minute break; 15 minutes after every fourth focus. The card's edge runs out with the time: red for focus, green for a break. Breaks start by themselves, a focus waits for a click. A sound and a notification tell you when either ends. Right-click to skip or reset. Set the lengths in Settings (`pomodoro_minutes`).
 - **Memory Usage:** memory in use, as Activity Monitor's Memory Used counts it (app memory, wired and compressed), as a share of the Mac's memory. Hover for gigabytes; click to open Activity Monitor.
 
-Widgets take more room along the clone than an icon, so the digits stay large: wider on a bottom clone, taller on a side one. Hover the clock or calendar for the full date. Readings are only taken while a widget shows them.
+Each widget sits on a card of its own. Widgets take more room along the clone than an icon, so the digits stay large: wider on a bottom clone, taller on a side one. Hover the clock or calendar for the full date. Readings are only taken while a widget shows them. The weather widget is the only part of DockUtils that uses the network: while it's on a clone, it sends your approximate location (to about a kilometer) or the city you typed to Open-Meteo.com, and nothing else.
 
 **Per display:** pick a display in the Widgets section of Settings → Icons & Widgets and turn on **Different widgets on this display** to give its clone a list of its own (starting as a copy of All Displays'). Displays without their own list show All Displays'.
 
@@ -183,7 +185,9 @@ badges_show_titles: false  # with them: app names and window titles on the clone
 dock_clones: false  # clone the Dock onto your other displays
 dock_clones_keep_windows_clear: true  # shrink zoomed/tiled windows out of the clones
 dock_clones_replace_dock: false  # hide the macOS Dock: a clone on its display too
-dock_clones_widgets: folders, clock, calendar, trash  # after the clones' separator, in order: folders, clock, calendar, battery, cpu, memory, trash
+dock_clones_widgets: folders, clock, calendar, trash  # after the clones' separator, in order: folders, clock, calendar, battery, cpu, memory, weather, timer, trash
+weather_location: Paris  # a city (Paris, or Portland, Maine); empty: where this Mac is
+pomodoro_minutes: 25, 5, 15  # focus, short break, long break
 window_icons_apps: com.microsoft.VSCode  # bundle ids, comma-separated: a clone icon per window
 dock_clones_display_37d8832a-2d66-02ca-b9f7-8f30a301b230: left-start  # DELL U2720Q
 ```

@@ -28,6 +28,9 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
   private let widgetList = WidgetListView(width: SettingsWindowController.width - 40 - 28)
   private var widgetDisplayPopup: NSPopUpButton!
   private var widgetOwnSwitch: NSSwitch!
+  private var weatherField: NSTextField!
+  /// Focus, short break, long break.
+  private var pomodoroPopups: [NSPopUpButton] = []
   /// The displays in the popup after All Displays, as listed.
   private var widgetDisplays: [(uuid: String, name: String)] = []
   /// The display whose widgets are shown; nil: every display's.
@@ -215,14 +218,33 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     widgetOwnSwitch.target = self
     widgetOwnSwitch.action = #selector(widgetOwnToggled(_:))
     widgetList.onChange = { [weak self] slots in self?.widgetsChosen(slots) }
+    weatherField = NSTextField()
+    weatherField.placeholderString = "Current location"
+    weatherField.toolTip = "A city, such as Paris or Portland, Maine. Empty: where this Mac is"
+    weatherField.target = self
+    weatherField.action = #selector(weatherLocationChanged(_:))
+    weatherField.cell?.sendsActionOnEndEditing = true
+    weatherField.widthAnchor.constraint(equalToConstant: 200).isActive = true
+    pomodoroPopups = ["Focus", "Short break", "Long break"].map { name in
+      let popup = NSPopUpButton()
+      popup.toolTip = "\(name), in minutes"
+      popup.setAccessibilityLabel(name)
+      popup.target = self
+      popup.action = #selector(pomodoroChanged(_:))
+      return popup
+    }
+    let pomodoroRow = NSStackView(views: pomodoroPopups)
+    pomodoroRow.spacing = 6
     return [
       hint("What the Dock clones show besides the Dock's apps. Needs Dock clones."),
       section(title: "Widgets", rows: [
         ("Widgets for", widgetDisplayPopup),
         ("Different widgets on this display", widgetOwnSwitch),
         (nil, widgetList),
+        ("Weather for", weatherField),
+        ("Timer", pomodoroRow),
       ]),
-      hint("After the clones' separator, top row first: the Dock's folders and Trash, the time and date, battery, CPU and memory use. Drag rows to change the order."),
+      hint("After the clones' separator, top row first: the Dock's folders and Trash, the time and date, battery, CPU and memory use, the weather (by Open-Meteo.com) and a timer. Drag rows to change the order."),
     ]
   }
 
@@ -260,6 +282,46 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     let editable = config.dockClones && (widgetDisplay == nil || own)
     if widgetList.isEnabled != editable { widgetList.isEnabled = editable }
     widgetList.show(config.widgets(forDisplay: widgetDisplay))
+    reloadWidgetOptions()
+  }
+
+  private func reloadWidgetOptions() {
+    // Not under the user's typing.
+    if weatherField.currentEditor() == nil { weatherField.stringValue = AppConfig.shared.weatherLocation }
+    let lengths = AppConfig.shared.pomodoro
+    let choices = [
+      ("Focus", [15, 20, 25, 30, 45, 50, 60], lengths.focus),
+      ("Break", [3, 5, 10, 15], lengths.shortBreak),
+      ("Long", [10, 15, 20, 30], lengths.longBreak),
+    ]
+    for (popup, (name, offered, minutes)) in zip(pomodoroPopups, choices) {
+      // A length set in config.yml is listed too.
+      let all = Set(offered + [minutes]).sorted()
+      if popup.itemArray.map(\.tag) != all {
+        popup.removeAllItems()
+        for m in all {
+          popup.addItem(withTitle: "\(name) \(m)")
+          popup.lastItem?.tag = m
+        }
+      }
+      popup.selectItem(withTag: minutes)
+    }
+  }
+
+  @objc private func weatherLocationChanged(_ sender: NSTextField) {
+    // "#" would start a comment in config.yml.
+    let place = sender.stringValue.replacingOccurrences(of: "#", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+    guard place != AppConfig.shared.weatherLocation else { return }
+    AppConfig.shared.weatherLocation = place
+    AppConfig.shared.save()
+    NotificationCenter.default.post(name: .appConfigChanged, object: nil)
+  }
+
+  @objc private func pomodoroChanged(_: NSPopUpButton) {
+    let minutes = pomodoroPopups.map { $0.selectedTag() }
+    AppConfig.shared.pomodoro = .init(focus: minutes[0], shortBreak: minutes[1], longBreak: minutes[2])
+    AppConfig.shared.save()
+    NotificationCenter.default.post(name: .appConfigChanged, object: nil)
   }
 
   @objc private func widgetDisplayChosen(_ sender: NSPopUpButton) {

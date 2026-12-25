@@ -15,6 +15,8 @@ struct AppConfigTests {
       dock_clones_replace_dock: true
       window_icons_apps: com.microsoft.VSCode
       dock_clones_widgets: Clock, calendar, trash
+      weather_location: Paris
+      pomodoro_minutes: 50, 10, 20
       """)
     #expect(!missing)
     #expect(config.startAtLogin)
@@ -28,6 +30,8 @@ struct AppConfigTests {
     #expect(config.dockClonesReplaceDock)
     #expect(config.windowIconApps == ["com.microsoft.VSCode"])
     #expect(config.dockClonesWidgets == [.clock, .calendar, .trash])
+    #expect(config.weatherLocation == "Paris")
+    #expect(config.pomodoro == .init(focus: 50, shortBreak: 10, longBreak: 20))
   }
 
   @Test func acceptsQuotedValues() {

@@ -35,12 +35,20 @@ struct WidgetSlotsTests {
 
   @Test func widgetsAreLongerThanAnIconAlongTheClone() {
     let icon = DockCloneLayout.slot(tile: 48)
-    for widget in [DockWidget.clock, .calendar, .battery, .cpu, .memory] {
+    for widget in [DockWidget.clock, .calendar, .battery, .cpu, .memory, .weather, .timer] {
       // Wider on a bottom clone, taller on a side one.
       #expect(WidgetText.slotLength(widget, tile: 48, horizontal: true) > icon * 1.3)
       #expect(WidgetText.slotLength(widget, tile: 48, horizontal: false) > icon)
-      // Side clones fit the text across their width.
-      #expect(WidgetText.maxSize(widget, tile: 48, horizontal: false).width < 48 + 2 * DockCloneLayout.padding(tile: 48))
+      // The widest face fits on its card, with room around it.
+      for horizontal in [true, false] {
+        let length = WidgetText.slotLength(widget, tile: 48, horizontal: horizontal)
+        let thick = 48 + 2 * DockCloneLayout.padding(tile: 48)
+        let slot = CGRect(x: 0, y: 0, width: horizontal ? length : thick, height: horizontal ? thick : length)
+        let card = CardStyle.rect(in: slot, tile: 48, horizontal: horizontal)
+        let face = WidgetText.maxSize(widget, tile: 48, horizontal: horizontal)
+        #expect(face.width <= card.width - 48 * 0.1)
+        #expect(face.height <= card.height)
+      }
     }
   }
 
@@ -80,7 +88,7 @@ struct WidgetSlotsTests {
   }
 
   @Test func unknownWidgetsInConfigAreSkipped() {
-    let (config, _) = AppConfig.decode("dock_clones_widgets: clock, weather, trash\n")
+    let (config, _) = AppConfig.decode("dock_clones_widgets: clock, stocks, trash\n")
     #expect(config.dockClonesWidgets == [.clock, .trash])
     let (empty, _) = AppConfig.decode("dock_clones_widgets:\n")
     #expect(empty.dockClonesWidgets.isEmpty)
@@ -91,7 +99,7 @@ struct WidgetSlotsTests {
       dock_clones_widgets: folders, trash
       dock_clones_display_aaaa: bottom, widgets clock calendar trash  # LG
       dock_clones_display_bbbb: left-end, size 40, widgets none
-      dock_clones_display_cccc: right, widgets cpu, memory, weather
+      dock_clones_display_cccc: right, widgets cpu, memory, stocks
       dock_clones_display_dddd: right
       """)
     #expect(config.widgets(forDisplay: "aaaa") == [.clock, .calendar, .trash])

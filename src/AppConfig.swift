@@ -30,6 +30,10 @@ struct AppConfig: Equatable {
   /// What goes after the clones' separator, in order (see WidgetSlot),
   /// on displays without their own list.
   var dockClonesWidgets = WidgetSlot.defaults
+  /// The city the weather widget shows; empty: where this Mac is.
+  var weatherLocation = ""
+  /// The timer widget's phases.
+  var pomodoro = Pomodoro.Lengths()
 
   /// What the clone on a display shows after its separator.
   func widgets(forDisplay uuid: String?) -> [WidgetSlot] {
@@ -56,13 +60,19 @@ struct AppConfig: Equatable {
     .bool("dock_clones", \.dockClones, comment: "clone the Dock onto your other displays"),
     .bool("dock_clones_keep_windows_clear", \.dockClonesKeepWindowsClear, comment: "shrink zoomed/tiled windows out of the clones"),
     .bool("dock_clones_replace_dock", \.dockClonesReplaceDock, comment: "hide the macOS Dock: a clone on its display too"),
-    Key("dock_clones_widgets", comment: "after the clones' separator, in order: folders, clock, calendar, battery, cpu, memory, trash",
+    Key("dock_clones_widgets", comment: "after the clones' separator, in order: folders, clock, calendar, battery, cpu, memory, weather, timer, trash",
         read: { c, raw in
           let names = parseList(raw.lowercased())
           c.dockClonesWidgets = WidgetSlot.parse(names)
           return c.dockClonesWidgets.count == names.count
         },
         write: { $0.dockClonesWidgets.map(\.rawValue).joined(separator: ", ") }),
+    Key("weather_location", comment: "a city (Paris, or Portland, Maine); empty: where this Mac is",
+        read: { c, raw in c.weatherLocation = raw; return true },
+        write: { $0.weatherLocation }),
+    Key("pomodoro_minutes", comment: "focus, short break, long break",
+        read: { c, raw in Pomodoro.Lengths(configValue: raw).map { c.pomodoro = $0 } != nil },
+        write: { $0.pomodoro.configValue }),
     Key("window_icons_apps", comment: "bundle ids, comma-separated: a clone icon per window",
         read: { c, raw in c.windowIconApps = parseList(raw); return true },
         write: { $0.windowIconApps.joined(separator: ", ") }),
