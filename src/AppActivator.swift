@@ -13,6 +13,9 @@ enum AppActivator {
   static func activate(_ dockApp: DockApp) -> Bool {
     // A window icon brings its own window forward.
     if let window = dockApp.window { return WindowIcons.shared.focus(window: window) }
+    // So does the app's own icon next to window icons; no cycling, as the
+    // other windows have numbers of their own.
+    if WindowIcons.shared.focusPrimary(ofAppAt: dockApp.bundleURL) { return true }
     let running = NSWorkspace.shared.runningApplications
     // Rotations of apps that have quit hold stale windows: drop them.
     let pids = Set(running.map(\.processIdentifier))

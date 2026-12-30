@@ -162,6 +162,7 @@ final class OverlayManager {
     // Above the Dock, its clones and the menu bar; below menus, so a Dock
     // or clone menu isn't drawn under the badges.
     panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
+    panel.canHide = false
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.ignoresMouseEvents = true

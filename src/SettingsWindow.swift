@@ -5,7 +5,7 @@ import ServiceManagement
 /// Settings window, macOS System Settings style: toolbar tabs (General,
 /// Shortcuts, Dock Clones, Icons & Widgets) with grouped boxes. The window
 /// is as tall as the tallest tab. Always used from the main thread.
-final class SettingsWindowController: NSWindowController, NSMenuDelegate {
+final class SettingsWindowController: NSWindowController, NSMenuDelegate, NSWindowDelegate {
   private var loginSwitch: NSSwitch!
   private var loginErrorLabel: NSTextField!
   /// One per tab, shown while Accessibility is missing.
@@ -51,8 +51,11 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
     window.isReleasedWhenClosed = false
     window.toolbarStyle = .preference
     super.init(window: window)
+    window.delegate = self
     buildUI()
     window.contentViewController = tabs
+    // Names the window in the clones' and the Dock's menus.
+    window.title = "DockUtils Settings"
     tabs.fitWindow()
     window.center()
     // Opens where it was last left, like other apps' settings.
@@ -627,15 +630,19 @@ final class SettingsWindowController: NSWindowController, NSMenuDelegate {
 
   func show() {
     refreshAll()
-    // The app is a menu-bar agent (LSUIElement): ordering the window front
-    // while the app is inactive parks it *behind* the frontmost app's
-    // windows — and with no Dock icon there is no way to click it forward
-    // again, so Settings silently "does nothing" until relaunch. Activate
-    // the app first (`ignoringOtherApps` reliably works for an accessory app
-    // and does not give it a Dock icon), then order the window front, so it
-    // lands above every other app's windows.
+    // The app is a menu-bar agent (LSUIElement), without a Dock icon. While
+    // Settings is open it's a regular app: in the Dock, on the clones and in
+    // Command+Tab, so the window can be found again behind others.
+    NSApp.setActivationPolicy(.regular)
+    // Ordering the window front while the app is inactive parks it *behind*
+    // the frontmost app's windows: activate first.
     NSApp.activate(ignoringOtherApps: true)
     window?.makeKeyAndOrderFront(nil)
+  }
+
+  /// Closed: a menu-bar agent again.
+  func windowWillClose(_: Notification) {
+    NSApp.setActivationPolicy(.accessory)
   }
 
   @objc func showFromMenu(_: Any?) {

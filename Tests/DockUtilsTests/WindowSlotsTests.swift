@@ -33,6 +33,26 @@ struct WindowSlotsTests {
     #expect(s.assigned == [30: 2])
   }
 
+  /// Read at launch with the newest window in front.
+  @Test func appIconGetsTheOldestOfWindowsSeenAtOnce() {
+    var s = WindowSlots()
+    s.update([30, 10, 20])
+    #expect(s.primary == 10)
+    #expect(s.assigned == [20: 1, 30: 2])
+  }
+
+  /// Another tab selected: its window takes the last one's place.
+  @Test func switchingTabsKeepsTheIcons() {
+    var s = WindowSlots()
+    s.update([10, 20])
+    s.update([20, 30])
+    #expect(s.primary == 30)
+    #expect(s.assigned == [20: 1])
+    s.update([20, 10])
+    #expect(s.primary == 10)
+    #expect(s.assigned == [20: 1])
+  }
+
   @Test func removedIconsStayRemovedUntilTheWindowCloses() {
     var s = WindowSlots()
     s.update([10, 20, 30])

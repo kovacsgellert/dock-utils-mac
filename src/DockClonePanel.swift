@@ -37,6 +37,8 @@ final class DockClonePanel {
     panel.backgroundColor = .clear
     panel.hasShadow = false
     panel.hidesOnDeactivate = false
+    // Hiding DockUtils (Hide Others, while Settings is open) hides Settings only.
+    panel.canHide = false
     panel.becomesKeyOnlyIfNeeded = true
     // Every Space, full-screen ones included (auto-hidden there, like the
     // real Dock; see DockClones), and left in place by Mission Control.
@@ -533,6 +535,7 @@ private final class TitleBubble {
     }
     let p = NSPanel(contentRect: CGRect(origin: origin, size: box), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     p.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
+    p.canHide = false
     p.isOpaque = false
     p.backgroundColor = .clear
     p.ignoresMouseEvents = true

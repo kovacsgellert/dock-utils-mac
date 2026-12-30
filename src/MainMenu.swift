@@ -1,8 +1,8 @@
 import Cocoa
 
-/// The app's main menu. DockUtils is a menu-bar app, so macOS never shows
-/// it, but its key equivalents still work while Settings is open: ⌘W,
-/// ⌘Q, ⌘, and the editing shortcuts in text fields, as in any Mac app.
+/// The app's main menu. Only shown while Settings is open (DockUtils is a
+/// menu-bar app otherwise), with the usual shortcuts: ⌘W, ⌘Q, ⌘, and the
+/// editing ones in text fields, as in any Mac app.
 @MainActor
 enum MainMenu {
   static func make() -> NSMenu {

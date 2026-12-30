@@ -7,6 +7,13 @@ import ApplicationServices
 @_silgen_name("_AXUIElementGetWindow")
 private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
 
+@_silgen_name("CGSMainConnectionID")
+private func CGSMainConnectionID() -> Int32
+
+/// The Spaces windows are on: private too, and as widely relied on.
+@_silgen_name("CGSCopySpacesForWindows")
+private func CGSCopySpacesForWindows(_ connection: Int32, _ mask: Int32, _ windows: CFArray) -> CFArray?
+
 /// Window icons: on the Dock clones, every window but one of the apps
 /// chosen in Settings → Icons & Widgets gets an icon of its own, right after
 /// the app's icon. The app's icon stands for one window (the oldest,
@@ -104,7 +111,9 @@ final class WindowIcons {
 
   /// Update an app's windows: those AX lists (the current Space), plus
   /// those already followed that still exist elsewhere (other Spaces,
-  /// full screen), so icons don't come and go with the Space.
+  /// full screen), so icons don't come and go with the Space. A window's
+  /// tabs count as one window: each is a window of its own to macOS, but
+  /// AX only lists the selected one.
   private func follow(_ t: inout Tracked) {
     var current: [CGWindowID] = []
     for window in AX.windows(pid: t.pid) {
@@ -123,7 +132,8 @@ final class WindowIcons {
       for id in missing {
         // Closed windows' elements stop answering; windows elsewhere
         // still do, and still have a window number.
-        if existing.contains(id), let el = t.elements[id], AX.value(el, kAXRoleAttribute) != nil {
+        if existing.contains(id), !Self.isBackgroundTab(id),
+           let el = t.elements[id], AX.value(el, kAXRoleAttribute) != nil {
           current.append(id)
         }
       }
@@ -142,6 +152,14 @@ final class WindowIcons {
       else { return nil }
       return (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value
     })
+  }
+
+  /// A tab behind its window's selected one is on no Space at all, unlike
+  /// windows on other Spaces, minimized ones and those of hidden apps.
+  private static func isBackgroundTab(_ window: CGWindowID) -> Bool {
+    let allSpaces: Int32 = 7
+    guard let spaces = CGSCopySpacesForWindows(CGSMainConnectionID(), allSpaces, [window] as CFArray) else { return false }
+    return CFArrayGetCount(spaces) == 0
   }
 
   // MARK: - Items
@@ -208,6 +226,18 @@ final class WindowIcons {
     return true
   }
 
+  /// Bring forward the window an app's own icon stands for. False for
+  /// apps without window icons or with a single window: those activate
+  /// the usual way, which leaves the choice of window to the app.
+  func focusPrimary(ofAppAt url: URL?) -> Bool {
+    guard let path = url?.path, let t = tracked.values.first(where: { $0.bundlePath == path }),
+          t.slots.windows.count > 1, let window = t.slots.primary,
+          // Closed since the last sync.
+          let el = t.elements[window], AX.value(el, kAXRoleAttribute) != nil
+    else { return false }
+    return focus(window: window)
+  }
+
   private func close(window: CGWindowID) {
     guard let found = find(window) else { return }
     if let button = AX.value(found.element, kAXCloseButtonAttribute) {
@@ -254,7 +284,8 @@ final class WindowIcons {
 /// Which windows of one app get an icon, and in which slot. Pure, so
 /// it's testable: fed the app's windows on every poll.
 struct WindowSlots: Equatable {
-  /// Windows in the order they were first seen.
+  /// Oldest first: in the order they were first seen, those seen at once
+  /// by window number (macOS counts up; AX lists them front to back).
   private(set) var windows: [CGWindowID] = []
   /// The window the app's own icon stands for.
   private(set) var primary: CGWindowID?
@@ -264,7 +295,7 @@ struct WindowSlots: Equatable {
   private(set) var suppressed: Set<CGWindowID> = []
 
   mutating func update(_ current: [CGWindowID]) {
-    windows = windows.filter(current.contains) + current.filter { !windows.contains($0) }
+    windows = windows.filter(current.contains) + current.filter { !windows.contains($0) }.sorted()
     suppressed = suppressed.filter(current.contains)
     assigned = assigned.filter { current.contains($0.key) && !suppressed.contains($0.key) }
     let eligible = windows.filter { !suppressed.contains($0) }

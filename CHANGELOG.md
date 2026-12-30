@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.1.1
+
+### Fixed
+
+- Window icons: tabs of one window (in Finder, for example) no longer get
+  an icon each
+- Window icons: clicking the app's own icon, or pressing its number, brings
+  forward the window it stands for. It used to be whichever window the app
+  had active last, such as a Teams meeting instead of the main window
+- Window icons: the app's own icon stands for its oldest window after
+  DockUtils restarts too, not for the one in front
+- DockUtils shows in the Dock, on the clones and in Command+Tab while its
+  Settings window is open
+
 ## 3.1.0
 
 ### New

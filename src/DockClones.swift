@@ -194,6 +194,8 @@ final class DockClones {
         WindowIcons.shared.focus(window: window)
         break
       }
+      // Next to window icons, the app's icon stands for one window too.
+      if WindowIcons.shared.focusPrimary(ofAppAt: item.url) { break }
       // Pressing the real Dock item behaves exactly like a Dock click
       // (launch, activate, un-minimize, bounce).
       if let el = item.element, AXUIElementPerformAction(el, kAXPressAction as CFString) == .success { break }
@@ -314,7 +316,10 @@ final class DockClones {
       }
       // Finder can't be quit from the Dock either.
       if app.bundleIdentifier != "com.apple.finder" {
-        add("Quit") { app.terminate() }
+        // DockUtils is here itself while Settings is open.
+        add("Quit") {
+          if app == .current { NSApp.terminate(nil) } else { app.terminate() }
+        }
         addAlternate("Force Quit") { app.forceTerminate() }
       }
     case .folder:

@@ -44,7 +44,7 @@ Formerly DockShortcuts (`dock-shortcuts-mac`).
 ## Dock shortcuts
 
 1. Hold **Control+Option** — frosted number badges appear beside each running app's Dock icon (100 ms delay, so quick `Control+Option+letter` combos stay clean).
-2. Press **1–9**, **0** (0 = 10th app) — the matching app activates, or hides if it's already frontmost. If the app has multiple windows open, repeat presses cycle through its windows instead of hiding.
+2. Press **1–9**, **0** (0 = 10th app) — the matching app activates, or hides if it's already frontmost. If the app has multiple windows open, repeat presses cycle through its windows instead of hiding (unless they have [icons of their own](#window-icons): then the app's number brings forward the window its icon stands for).
 3. Release **Control+Option** — badges disappear.
 
 Badge placement follows the Dock automatically (left / right / bottom) based on icon geometry.
@@ -120,7 +120,8 @@ Optional, per app: **Settings → Icons & Widgets → Add App…** (or `window_i
 
 - Each window icon has the app's icon and its window's title as its label, and gets its own shortcut number (Control+Option+number), counted in the clones' order.
 - Clicking it, or pressing its number, brings that window forward. Right-click it for **Close Window**, or **Remove from Dock** to leave that window without an icon until it's closed.
-- The app's own icon stands for its oldest window, and keeps the app's unread badge.
+- The app's own icon stands for its oldest window: clicking it, or pressing its number, brings that one forward. It keeps the app's unread badge.
+- A window with tabs (Finder, Safari) counts as one window, whichever tab is selected.
 - Window icons are the clones' own: the real Dock doesn't show them. While it's visible, its number badges skip the numbers window icons have on the clones.
 
 How: DockUtils follows the chosen apps' windows through Accessibility (a quick poll while any is chosen) and adds an item per window to the clones, after the app's item. Windows on other Spaces keep their icons: DockUtils follows them by window number. A click raises the window through Accessibility.
