@@ -13,6 +13,12 @@
   DockUtils restarts too, not for the one in front
 - DockUtils shows in the Dock, on the clones and in Command+Tab while its
   Settings window is open
+- Dock clones and badges no longer stay over a full-screen VLC video, or
+  other apps that go full screen by covering the display with a borderless
+  window instead of moving to a Space of their own
+- Apps that take a while to launch, such as Spotify, keep clear of the
+  clones too: DockUtils gave up watching their windows after one try, and
+  missed windows opened before it
 
 ## 3.1.0
 

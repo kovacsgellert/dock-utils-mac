@@ -36,8 +36,7 @@ final class WindowGuard {
     let ws = NSWorkspace.shared.notificationCenter
     ws.observeOnMain(NSWorkspace.didLaunchApplicationNotification) { [weak self] note in
       guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-      // Fresh processes reject AX observers until they finish launching.
-      DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.watch(app) }
+      self?.watchOnceReady(app)
     }
     ws.observeOnMain(NSWorkspace.didTerminateApplicationNotification) { [weak self] note in
       guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
@@ -47,6 +46,7 @@ final class WindowGuard {
 
   func setReserved(_ bands: [(edge: DockEdge, rect: CGRect)]) {
     let changed = bands.map(\.rect) != reserved.map(\.rect)
+    let watched = Array(observers.keys)
     reserved = bands
     if bands.isEmpty {
       for pid in Array(observers.keys) { unwatch(pid) }
@@ -55,7 +55,17 @@ final class WindowGuard {
     for app in NSWorkspace.shared.runningApplications { watch(app) }
     // A new or moved clone: fix windows already maximized underneath it.
     if changed {
-      for pid in observers.keys { clampAllWindows(pid: pid) }
+      for pid in watched { clampAllWindows(pid: pid) }
+    }
+  }
+
+  /// Fresh processes reject AX observers until they finish launching,
+  /// which takes some (Spotify, for one) more than a second.
+  private func watchOnceReady(_ app: NSRunningApplication, tries: Int = 20) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+      guard let self, tries > 0, !app.isTerminated, !self.reserved.isEmpty else { return }
+      self.watch(app)
+      if self.observers[app.processIdentifier] == nil { self.watchOnceReady(app, tries: tries - 1) }
     }
   }
 
@@ -75,14 +85,19 @@ final class WindowGuard {
     guard AXObserverCreate(pid, callback, &observer) == .success, let observer else { return }
     let appEl = AXUIElementCreateApplication(pid)
     let refcon = Unmanaged.passUnretained(self).toOpaque()
-    var ok = false
     // Registered on the app element, these fire for all of its windows.
-    for name in [kAXWindowResizedNotification, kAXWindowMovedNotification, kAXWindowCreatedNotification] {
-      ok = AXObserverAddNotification(observer, appEl, name as CFString, refcon) == .success || ok
+    // An app still launching can take one and time out on the others: not
+    // watched yet then, so it's asked for all of them again.
+    let results = [kAXWindowResizedNotification, kAXWindowMovedNotification, kAXWindowCreatedNotification].map {
+      AXObserverAddNotification(observer, appEl, $0 as CFString, refcon)
     }
-    guard ok else { return }
+    guard results.contains(.success),
+          results.allSatisfy({ $0 == .success || $0 == .notificationUnsupported }) else { return }
     CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
     observers[pid] = observer
+    // Windows it opened before this sent no event here: an app that
+    // reopens its window where it was can already be under a clone.
+    clampAllWindows(pid: pid)
   }
 
   private func unwatch(_ pid: pid_t) {

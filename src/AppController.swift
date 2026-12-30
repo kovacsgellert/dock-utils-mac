@@ -128,6 +128,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let work = DispatchWorkItem { [weak self] in
       MainActor.assumeIsolated {
         guard NSEvent.pressedMouseButtons == 0 else { return }
+        FullscreenSpaces.shared.checkCovered()
         self?.overlay.show(apps: apps, style: .hold)
       }
     }
